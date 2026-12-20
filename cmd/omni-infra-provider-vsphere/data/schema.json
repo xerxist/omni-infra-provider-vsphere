@@ -218,12 +218,22 @@
         },
         "gateway": {
           "type": "string",
-          "pattern": "^[0-9A-Fa-f.:]+$",
+          "pattern": "^([0-9A-Fa-f.:]+)?$",
           "description": "Default gateway (optional); set it on one network adapter only"
         }
       },
-      "dependentRequired": {
-        "addresses": [
+      "if": {
+        "required": [
+          "addresses"
+        ],
+        "properties": {
+          "addresses": {
+            "minItems": 1
+          }
+        }
+      },
+      "then": {
+        "required": [
           "prefix"
         ]
       }
@@ -262,12 +272,22 @@
               },
               "gateway": {
                 "type": "string",
-                "pattern": "^[0-9A-Fa-f.:]+$",
+                "pattern": "^([0-9A-Fa-f.:]+)?$",
                 "description": "Default gateway (optional); set it on one network adapter only"
               }
             },
-            "dependentRequired": {
-              "addresses": [
+            "if": {
+              "required": [
+                "addresses"
+              ],
+              "properties": {
+                "addresses": {
+                  "minItems": 1
+                }
+              }
+            },
+            "then": {
+              "required": [
                 "prefix"
               ]
             }

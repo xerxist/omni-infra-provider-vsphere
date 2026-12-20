@@ -299,6 +299,8 @@ func TestBuildValidation(t *testing.T) {
 			"additional_nics: [{network: VLAN10, static_ip: {addresses: [\"fd00::10 - fd00::20\"], prefix: 64}}, {network: VLAN10}]\n" +
 			"nameservers: [10.0.10.2, \"fd00::53\"]\nsearch_domains: [example.com]\n", true},
 		{"empty static IP block", common + "cluster: prod\ndatastore: auto\nstatic_ip: {}\n", true},
+		{"static IP block left empty by the form", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [], gateway: \"\"}\n" +
+			"additional_nics: [{network: VLAN10, static_ip: {addresses: []}}]\n", true},
 		{"static IP without prefix", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [10.0.10.20]}\n", false},
 		{"static IP range with a prefix length", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [10.0.10.0/24], prefix: 24}\n", false},
 		{"nameserver by name", common + "cluster: prod\ndatastore: auto\nnameservers: [dns.example.com]\n", false},
