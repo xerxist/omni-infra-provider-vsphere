@@ -1,0 +1,31 @@
+# Runs a released provider image; it never builds one.
+# Copy .env.example to .env and fill it in; see the README.
+services:
+  provider:
+    image: ${PROVIDER_IMAGE:?Set PROVIDER_IMAGE to a release image digest}
+    restart: unless-stopped
+    read_only: true
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command:
+      - --config-file=/etc/provider/config.yaml
+      - --id=${PROVIDER_ID:-vsphere}
+      - --provider-name=${PROVIDER_NAME:-vsphere}
+      - --provider-description=${PROVIDER_DESCRIPTION:-vsphere infrastructure provider}
+    environment:
+      OMNI_ENDPOINT: ${OMNI_ENDPOINT:?Set OMNI_ENDPOINT}
+      OMNI_SERVICE_ACCOUNT_KEY_FILE: /run/secrets/omni-service-account-key
+    volumes:
+      - type: bind
+        source: ${PROVIDER_CONFIG_FILE:?Set PROVIDER_CONFIG_FILE to your provider config}
+        target: /etc/provider/config.yaml
+        read_only: true
+      - type: bind
+        source: ${PROVIDER_SECRETS_DIR:?Set PROVIDER_SECRETS_DIR to a private directory}
+        target: /run/secrets
+        read_only: true
+      - type: bind
+        source: ${PROVIDER_CERTS_DIR:?Set PROVIDER_CERTS_DIR to a CA directory, which may be empty}
+        target: /etc/provider/certs
+        read_only: true

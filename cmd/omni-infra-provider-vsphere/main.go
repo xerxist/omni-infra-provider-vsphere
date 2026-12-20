@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -85,6 +86,11 @@ var rootCmd = &cobra.Command{
 			return fmt.Errorf("omni-api-endpoint flag is not set")
 		}
 
+		serviceAccountKey, err := resolveServiceAccountKey(cfg.serviceAccountKey, cfg.serviceAccountKeyFile)
+		if err != nil {
+			return err
+		}
+
 		vsphereConfig, err := loadConfig(cfg.configFile)
 		if err != nil {
 			return err
@@ -120,8 +126,8 @@ var rootCmd = &cobra.Command{
 			client.WithOmniClientOptions(omni.WithProviderID(meta.ProviderID)),
 		}
 
-		if cfg.serviceAccountKey != "" {
-			clientOptions = append(clientOptions, client.WithServiceAccount(cfg.serviceAccountKey))
+		if serviceAccountKey != "" {
+			clientOptions = append(clientOptions, client.WithServiceAccount(serviceAccountKey))
 		}
 
 		// The client is created here rather than by infra.Provider.Run, so the
@@ -187,14 +193,40 @@ var rootCmd = &cobra.Command{
 }
 
 var cfg struct {
-	omniAPIEndpoint     string
-	serviceAccountKey   string
-	providerName        string
-	providerDescription string
-	configFile          string
-	insecureSkipVerify  bool
-	formDropdowns       bool
-	formRefreshInterval time.Duration
+	omniAPIEndpoint       string
+	serviceAccountKey     string
+	serviceAccountKeyFile string
+	providerName          string
+	providerDescription   string
+	configFile            string
+	insecureSkipVerify    bool
+	formDropdowns         bool
+	formRefreshInterval   time.Duration
+}
+
+// resolveServiceAccountKey returns the Omni service account key, given directly
+// or read from a file. Surrounding whitespace in the file, such as a trailing
+// line break, is ignored.
+func resolveServiceAccountKey(key, keyFile string) (string, error) {
+	if keyFile == "" {
+		return key, nil
+	}
+
+	if key != "" {
+		return "", fmt.Errorf("set the Omni service account key or its file, not both")
+	}
+
+	raw, err := os.ReadFile(keyFile)
+	if err != nil {
+		return "", fmt.Errorf("failed to read the Omni service account key file: %w", err)
+	}
+
+	key = strings.TrimSpace(string(raw))
+	if key == "" {
+		return "", fmt.Errorf("the Omni service account key file %q is empty", keyFile)
+	}
+
+	return key, nil
 }
 
 func main() {
@@ -215,6 +247,9 @@ func init() {
 		"the endpoint of the Omni API, if not set, defaults to OMNI_ENDPOINT env var.")
 	rootCmd.Flags().StringVar(&meta.ProviderID, "id", meta.ProviderID, "the id of the infra provider, it is used to match the resources with the infra provider label.")
 	rootCmd.Flags().StringVar(&cfg.serviceAccountKey, "omni-service-account-key", os.Getenv("OMNI_SERVICE_ACCOUNT_KEY"), "Omni service account key, if not set, defaults to OMNI_SERVICE_ACCOUNT_KEY.")
+	rootCmd.Flags().StringVar(&cfg.serviceAccountKeyFile, "omni-service-account-key-file", os.Getenv("OMNI_SERVICE_ACCOUNT_KEY_FILE"),
+		"file holding the Omni service account key, such as a mounted secret; if not set, defaults to OMNI_SERVICE_ACCOUNT_KEY_FILE. "+
+			"Use it instead of the key itself, which shows in the process environment.")
 	rootCmd.Flags().StringVar(&cfg.providerName, "provider-name", "vsphere", "provider name as it appears in Omni")
 	rootCmd.Flags().StringVar(&cfg.providerDescription, "provider-description", "vsphere infrastructure provider", "Provider description as it appears in Omni")
 	rootCmd.Flags().BoolVar(&cfg.insecureSkipVerify, "insecure-skip-verify", false, "ignores untrusted certs on Omni side")

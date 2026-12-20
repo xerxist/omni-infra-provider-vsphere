@@ -1,0 +1,15 @@
+# Provider config example. Copy it to a private location and fill in your
+# vCenter; it holds no credentials. Docker Compose mounts it as
+# /etc/provider/config.yaml, Kubernetes as /etc/provider/config/config.yaml.
+vsphere:
+  uri: https://vcenter.example.com/sdk
+  user: omni-provider@vsphere.local
+  # The vCenter password is read from this file: a Docker secret directory or
+  # a Kubernetes Secret, both mounted at /run/secrets.
+  passwordFile: /run/secrets/vsphere-password
+  # Keep certificate checks on; trust a private vCenter CA by putting its PEM
+  # file in the provider's certs directory (/etc/provider/certs).
+  insecureSkipVerify: false
+  # Optional, for machine classes with image_import: true.
+  # imageImport:
+  #   contentLibrary: talos-images

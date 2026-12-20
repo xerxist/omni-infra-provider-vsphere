@@ -5,5 +5,9 @@
 
 # Private deployment inputs
 .env
+deploy/kubernetes/config.yaml
+deploy/kubernetes/provider.env
+deploy/kubernetes/secrets/
+deploy/kubernetes/certs/
 *.local.md
 *.override.md

@@ -25,7 +25,8 @@ A cluster on an older Talos version gets no VMs: the provider reports the versio
 - **[PCI passthrough](#pci-passthrough-and-advanced-parameters)**: pass through GPUs and other devices by hardware label, device name (`A100`), vendor and device ID, or PCI address.
 - **[VM tracking by vCenter ID](#vm-tracking)**: each machine remembers its VM's vCenter ID, so deprovisioning never deletes a different VM that happens to have the same name.
 - **[Provider health in Omni](#provider-health)**: the vCenter connection is checked every 30 seconds and a failure shows on the provider in Omni.
-- **[Password from a file](#running-infrastructure-provider)**: `passwordFile` reads the vCenter password from a mounted secret; an inline `password` in the config file works too.
+- **[Secrets from files](#credentials)**: the Omni service account key and the vCenter password are read from mounted secret files; an inline `password` in the config file and the key in an environment variable work too.
+- **[Deployment examples](#using-docker-compose)**: Docker Compose and Kubernetes (Kustomize) setups that run the provider as non-root, read-only and without capabilities.
 - **[Builds and releases](#container-images-and-releases)**: multi-arch distroless images that run as a non-root user on GHCR, with signed build provenance, `govulncheck` in CI and Renovate for dependencies.
 
 ## Running Infrastructure Provider
@@ -55,29 +56,77 @@ Set the vCenter password in one of two ways (not both):
     password: <vsphere password>
   ```
 
-  This keeps the password in plain text in the config file, so make that file readable only by the provider, and leave out the password mount in the `docker run` commands below.
+  This keeps the password in plain text in the config file, so make that file readable only by the provider; the `vsphere-password` secret file is then not needed.
 
-Keep `insecureSkipVerify: false` and trust a private vCenter CA by mounting it (see below) rather than turning certificate checks off.
+Keep `insecureSkipVerify: false` and trust a private vCenter CA by mounting it (see [Credentials](#credentials)) rather than turning certificate checks off.
+A commented example is in [`deploy/examples/config.yaml`](deploy/examples/config.yaml).
 
-### Using Docker
+### Credentials
 
-Copy the provider credentials created in omni to an `.env` file.
+The provider needs two secrets, each in a file of its own:
 
-```env
-# your omni instance URL
-OMNI_ENDPOINT=https://<OMNI_INSTANCE_NAME>.<REGION>.omni.siderolabs.io
-# base64 encoded key as shown by omni
-OMNI_SERVICE_ACCOUNT_KEY=<PROVIDER_KEY>
+- the Omni service account key that Omni shows when you create the infrastructure provider, read from `OMNI_SERVICE_ACCOUNT_KEY_FILE` (or `--omni-service-account-key-file`);
+- the vCenter password, read from `passwordFile` in the config.
+
+`OMNI_SERVICE_ACCOUNT_KEY` (or `--omni-service-account-key`) with the key itself still works, but then the key shows in the container's environment, for example in `docker inspect`; set one of the two, not both.
+`OMNI_ENDPOINT` (or `--omni-api-endpoint`) is the URL of your Omni instance.
+`--id` must match the provider ID created in Omni (default `vsphere`).
+
+Pin the image by the digest listed in each [release](https://github.com/xerxist/omni-infra-provider-vsphere/releases).
+The image runs as UID/GID `65532:65532`, so the config and secret files must be readable by that user.
+To trust a private CA for vCenter or the Image Factory instead of turning certificate checks off, put its PEM file in the directory mounted at `/etc/provider/certs/`.
+
+### Using Docker Compose
+
+[`docker-compose.yml`](docker-compose.yml) runs a released image with a read-only filesystem, no capabilities and no privilege escalation.
+
+```shell
+cp .env.example .env                 # then fill in the image digest, Omni URL and host paths
+mkdir -p ~/omni-vsphere/secrets ~/omni-vsphere/certs
+cp deploy/examples/config.yaml ~/omni-vsphere/config.yaml  # then fill in vCenter
+printf '%s' '<omni service account key>' > ~/omni-vsphere/secrets/omni-service-account-key
+printf '%s' '<vcenter password>' > ~/omni-vsphere/secrets/vsphere-password
+chmod 0400 ~/omni-vsphere/secrets/*
+sudo chown -R 65532:65532 ~/omni-vsphere
+docker compose up -d
+docker compose logs -f provider
 ```
 
-Run in docker with:
+In `.env`, point `PROVIDER_CONFIG_FILE`, `PROVIDER_SECRETS_DIR` and `PROVIDER_CERTS_DIR` at those paths; the certs directory may stay empty.
+`.env` holds only paths and settings and is ignored by Git.
+Typing a secret on the command line leaves it in your shell history; to avoid that, write the files with an editor instead.
+
+### Using Kubernetes
+
+[`deploy/kubernetes/`](deploy/kubernetes/) is a [Kustomize](https://kubectl.docs.kubernetes.io/references/kustomize/) setup for `kubectl apply -k`: a namespace with the `restricted` Pod Security level, and one provider pod (one replica, `Recreate`) that runs as non-root with a read-only root filesystem, no capabilities and no Kubernetes API token.
+The config, settings and secrets are generated from files next to `kustomization.yaml` that Git ignores:
+
+```shell
+cd deploy/kubernetes
+cp provider.env.example provider.env                 # Omni URL and provider ID
+cp ../examples/config.yaml config.yaml               # then fill in vCenter
+mkdir -p secrets
+printf '%s' '<omni service account key>' > secrets/omni-service-account-key
+printf '%s' '<vcenter password>' > secrets/vsphere-password
+# set the release image digest under images: in kustomization.yaml
+kubectl apply -k .
+kubectl -n omni-infra-provider-vsphere logs -f deploy/omni-infra-provider-vsphere
+```
+
+For a private CA, put its PEM file in `certs/` and uncomment the `provider-certs` generator in `kustomization.yaml`.
+A changed config, setting or secret gets a new generated name, so `kubectl apply -k .` rolls the pod with it.
+If you manage secrets another way (for example External Secrets or Sealed Secrets), drop the `secretGenerator` and provide a Secret named `provider-credentials` with the same two keys.
+
+### Using docker run
 
 ```bash
-docker run --name omni-infra-provider-vsphere --rm -it --read-only --cap-drop=ALL --env-file /tmp/omni-provider-vsphere.env -v /tmp/omni-provider-vsphere.yaml:/config.yaml:ro -v /tmp/vsphere-password:/run/secrets/vsphere-password:ro ghcr.io/xerxist/omni-infra-provider-vsphere:<release-tag> --config-file /config.yaml
+docker run --name omni-infra-provider-vsphere --rm -it --read-only --cap-drop=ALL --security-opt no-new-privileges:true \
+  -e OMNI_ENDPOINT=https://<instance>.<region>.omni.siderolabs.io \
+  -e OMNI_SERVICE_ACCOUNT_KEY_FILE=/run/secrets/omni-service-account-key \
+  -v ~/omni-vsphere/config.yaml:/etc/provider/config.yaml:ro \
+  -v ~/omni-vsphere/secrets:/run/secrets:ro \
+  ghcr.io/xerxist/omni-infra-provider-vsphere@sha256:<digest> --config-file /etc/provider/config.yaml
 ```
-
-The image runs as UID/GID `65532:65532`, so the config and password files must be readable by that user.
-To trust a private CA for vCenter instead of setting `insecureSkipVerify`, mount its PEM file into `/etc/provider/certs/`.
 
 ### Provider health
 
@@ -103,7 +152,7 @@ It reads datacenters, clusters and hosts, resource pools, datastores with their 
 Nothing in vCenter is changed.
 
 ```bash
-docker run --rm --read-only --cap-drop=ALL -v /tmp/omni-provider-vsphere.yaml:/config.yaml:ro -v /tmp/vsphere-password:/run/secrets/vsphere-password:ro ghcr.io/xerxist/omni-infra-provider-vsphere:<release-tag> list --config-file /config.yaml
+docker run --rm --read-only --cap-drop=ALL -v ~/omni-vsphere/config.yaml:/etc/provider/config.yaml:ro -v ~/omni-vsphere/secrets:/run/secrets:ro ghcr.io/xerxist/omni-infra-provider-vsphere@sha256:<digest> list --config-file /etc/provider/config.yaml
 ```
 
 - `-o json` or `-o yaml` prints machine-readable output instead of the outline.
@@ -114,7 +163,7 @@ Resource pools and VM folders are printed as full inventory paths, which the `re
 
 ## Use
 
-See [test/](./test/) for some examples, but generally:
+See [`deploy/examples/`](deploy/examples/) for a machine class and a cluster template, but generally:
 
 - Create a machine class with `omnictl apply -f machineclass.yaml`
 - Create a cluster that uses the machine class with `omnictl cluster template sync -f cluster-template.yaml`

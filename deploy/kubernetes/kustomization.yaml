@@ -1,0 +1,38 @@
+# Deploy with: kubectl apply -k deploy/kubernetes
+# Before that, create the ignored inputs next to this file (see the README):
+#   config.yaml                       provider config, from deploy/examples/config.yaml
+#   provider.env                      settings, from provider.env.example
+#   secrets/omni-service-account-key  the key Omni shows when you create the provider
+#   secrets/vsphere-password          the vCenter password
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: omni-infra-provider-vsphere
+
+resources:
+  - namespace.yaml
+  - deployment.yaml
+
+images:
+  - name: omni-infra-provider-vsphere
+    newName: ghcr.io/xerxist/omni-infra-provider-vsphere
+    # Release image digest from https://github.com/xerxist/omni-infra-provider-vsphere/releases
+    digest: sha256:<digest>
+
+configMapGenerator:
+  - name: provider-config
+    files:
+      - config.yaml
+  - name: provider-settings
+    envs:
+      - provider.env
+  # Private CAs to trust (vCenter, Image Factory): uncomment and list PEM files.
+  # - name: provider-certs
+  #   files:
+  #     - certs/vcenter-ca.pem
+
+secretGenerator:
+  - name: provider-credentials
+    files:
+      - secrets/omni-service-account-key
+      - secrets/vsphere-password

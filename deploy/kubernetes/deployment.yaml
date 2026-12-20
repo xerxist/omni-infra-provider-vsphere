@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omni-infra-provider-vsphere
+  labels:
+    app.kubernetes.io/name: omni-infra-provider-vsphere
+spec:
+  # Run exactly one provider per provider ID; Recreate stops the old pod
+  # before the new one starts.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: omni-infra-provider-vsphere
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: omni-infra-provider-vsphere
+    spec:
+      # The provider talks to Omni and vCenter only, never to the Kubernetes API.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: provider
+          image: omni-infra-provider-vsphere
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config-file=/etc/provider/config/config.yaml
+            - --id=$(PROVIDER_ID)
+            - --provider-name=$(PROVIDER_NAME)
+            - --provider-description=$(PROVIDER_DESCRIPTION)
+          envFrom:
+            - configMapRef:
+                name: provider-settings
+          env:
+            - name: OMNI_SERVICE_ACCOUNT_KEY_FILE
+              value: /run/secrets/omni-service-account-key
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/provider/config
+              readOnly: true
+            - name: credentials
+              mountPath: /run/secrets
+              readOnly: true
+            - name: certs
+              mountPath: /etc/provider/certs
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: provider-config
+        - name: credentials
+          secret:
+            secretName: provider-credentials
+            defaultMode: 0440
+        - name: certs
+          configMap:
+            name: provider-certs
+            # Absent until you add CA files in kustomization.yaml.
+            optional: true
