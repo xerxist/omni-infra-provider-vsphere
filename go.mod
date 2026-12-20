@@ -4,7 +4,7 @@ go 1.27.1
 
 require (
 	github.com/cosi-project/runtime v1.17.1
-	github.com/planetscale/vtprotobuf v0.6.1-0.20260702190614-8ae5a48058df
+	github.com/planetscale/vtprotobuf v0.6.1-0.20261215233036-fc08dde83975
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/siderolabs/image-factory v1.9.0
 	github.com/siderolabs/omni/client v1.15.0
