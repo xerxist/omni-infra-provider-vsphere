@@ -14,6 +14,10 @@
   "postUpdateOptions": [
     "gomodTidy"
   ],
+  "kustomize": {
+    "description": "deploy/kubernetes is an example; its image digest is a placeholder for users to fill in.",
+    "enabled": false
+  },
   "dockerfile": {
     "description": "Dockerfile base images are ARG defaults; GO_VERSION is handled by the custom manager below.",
     "enabled": false
