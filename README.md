@@ -14,7 +14,7 @@ A cluster on an older Talos version gets no VMs: the provider reports the versio
 
 ## Features
 
-- **Talos VMs through Omni**: machine classes create, configure and power on Talos VMs, and remove them when Omni releases the machine. Join settings go in through guestinfo, so images need no Omni kernel arguments.
+- **Talos VMs through Omni**: machine classes create, configure and power on Talos VMs, several at a time, and remove them when Omni releases the machine. Join settings go in through guestinfo, so images need no Omni kernel arguments.
 - **[Three image sources](#prerequisites-to-use)**: clone a VM template, deploy an OVF item from a content library, or [let the provider import the Talos image from the Image Factory](#talos-images-from-the-image-factory) for each Talos version, with VMware Tools, the extensions Omni asks for and `initial_extensions`, and delete images no machine uses any more.
 - **[Placement by resource pool, cluster or host](#placement)**: put a VM into a resource pool or cluster, or pin it to one ESXi host; `datastore: auto` picks the datastore with the most free space that the target hosts can reach.
 - **[Machine class check](#machine-class-check)**: before creating a VM, every name, the placement and the vCenter user's privileges are checked against vCenter, and all problems are reported at once with the values (or privileges) that would work.
@@ -139,6 +139,11 @@ A failure shows as an error on the provider in Omni and clears after the next su
 The error in Omni is a short reason (unreachable, login rejected, permission missing, no datacenters visible, timeout); the full error is in the provider log.
 
 The check only reads, so it does not prove that the vCenter user may clone, reconfigure or delete VMs, or that a datastore has room.
+
+### Machines in parallel
+
+The provider creates and removes up to 4 machines at the same time, so scaling a cluster does not wait for one VM after another.
+Set `--provision-concurrency` to change that: `1` handles one machine at a time, a higher value puts more clone and import tasks on vCenter at once.
 
 ## Prerequisites to Use
 

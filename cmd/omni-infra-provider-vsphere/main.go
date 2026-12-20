@@ -86,6 +86,10 @@ var rootCmd = &cobra.Command{
 			return fmt.Errorf("omni-api-endpoint flag is not set")
 		}
 
+		if cfg.provisionConcurrency == 0 {
+			return fmt.Errorf("provision-concurrency must be at least 1")
+		}
+
 		serviceAccountKey, err := resolveServiceAccountKey(cfg.serviceAccountKey, cfg.serviceAccountKeyFile)
 		if err != nil {
 			return err
@@ -192,6 +196,7 @@ var rootCmd = &cobra.Command{
 				return infra.EnsureInstallationMedia(ctx, omniClient, talosVersion, s, spec)
 			}),
 			infra.WithEncodeRequestIDsIntoTokens(),
+			infra.WithConcurrency(cfg.provisionConcurrency),
 			infra.WithHealthCheckFunc(provisioner.HealthCheck),
 			infra.WithVersion(buildinfo.Version),
 		)
@@ -208,6 +213,7 @@ var cfg struct {
 	insecureSkipVerify    bool
 	formDropdowns         bool
 	formRefreshInterval   time.Duration
+	provisionConcurrency  uint
 }
 
 // resolveServiceAccountKey returns the Omni service account key, given directly
@@ -263,5 +269,7 @@ func init() {
 		"fill the machine class form in Omni with the names in vCenter; Omni then only accepts those names")
 	rootCmd.Flags().DurationVar(&cfg.formRefreshInterval, "form-refresh-interval", 5*time.Minute,
 		"how often to refresh the names in the machine class form; 0 reads them only at start")
+	rootCmd.Flags().UintVar(&cfg.provisionConcurrency, "provision-concurrency", 4,
+		"how many machines the provider creates or removes at the same time")
 	rootCmd.PersistentFlags().StringVar(&cfg.configFile, "config-file", "", "vsphere provider config")
 }

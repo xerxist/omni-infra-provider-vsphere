@@ -18,6 +18,7 @@ import (
 	"github.com/vmware/govmomi/vim25"
 	"github.com/vmware/govmomi/vim25/types"
 	"go.uber.org/zap/zaptest"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/xerxist/omni-infra-provider-vsphere/api/specs"
 	"github.com/xerxist/omni-infra-provider-vsphere/internal/pkg/provider/resources"
@@ -512,5 +513,27 @@ func TestValidateChecksNetworkConfig(t *testing.T) {
 
 	if err := data.Validate(); err == nil || !strings.Contains(err.Error(), "static_ip: prefix 0") {
 		t.Fatalf("Validate() = %v, want the static_ip error", err)
+	}
+}
+
+// TestEmptiedStaticIPFields checks that a static_ip block the Omni form left
+// with null fields means DHCP.
+func TestEmptiedStaticIPFields(t *testing.T) {
+	t.Parallel()
+
+	var data Data
+
+	err := yaml.Unmarshal([]byte("template: talos\nstatic_ip: {addresses: null, prefix: null, gateway: null}\n"+
+		"additional_nics: [{network: storage, static_ip: {addresses: [], prefix: null, gateway: \"\"}}]\n"), &data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = data.Validate(); err != nil {
+		t.Fatalf("Validate() = %v", err)
+	}
+
+	if data.hasTalosNetworkConfig() {
+		t.Fatal("an emptied static_ip block configures the network")
 	}
 }

@@ -301,6 +301,9 @@ func TestBuildValidation(t *testing.T) {
 		{"empty static IP block", common + "cluster: prod\ndatastore: auto\nstatic_ip: {}\n", true},
 		{"static IP block left empty by the form", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [], gateway: \"\"}\n" +
 			"additional_nics: [{network: VLAN10, static_ip: {addresses: []}}]\n", true},
+		{"static IP fields emptied in the form", common + "cluster: prod\ndatastore: auto\nstatic_ip: {prefix: null, gateway: null}\n" +
+			"additional_nics: [{network: VLAN10, static_ip: {addresses: [], prefix: null, gateway: null}}]\n", true},
+		{"static IP with a null prefix", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [10.0.10.20], prefix: null}\n", false},
 		{"static IP without prefix", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [10.0.10.20]}\n", false},
 		{"static IP range with a prefix length", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [10.0.10.0/24], prefix: 24}\n", false},
 		{"nameserver by name", common + "cluster: prod\ndatastore: auto\nnameservers: [dns.example.com]\n", false},

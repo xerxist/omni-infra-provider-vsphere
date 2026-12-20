@@ -211,13 +211,19 @@
           }
         },
         "prefix": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "minimum": 1,
           "maximum": 128,
           "description": "Prefix length of the subnet, such as 24"
         },
         "gateway": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^([0-9A-Fa-f.:]+)?$",
           "description": "Default gateway (optional); set it on one network adapter only"
         }
@@ -235,7 +241,12 @@
       "then": {
         "required": [
           "prefix"
-        ]
+        ],
+        "properties": {
+          "prefix": {
+            "type": "integer"
+          }
+        }
       }
     },
     "additional_nics": {
@@ -265,13 +276,19 @@
                 }
               },
               "prefix": {
-                "type": "integer",
+                "type": [
+                  "integer",
+                  "null"
+                ],
                 "minimum": 1,
                 "maximum": 128,
                 "description": "Prefix length of the subnet, such as 24"
               },
               "gateway": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^([0-9A-Fa-f.:]+)?$",
                 "description": "Default gateway (optional); set it on one network adapter only"
               }
@@ -289,7 +306,12 @@
             "then": {
               "required": [
                 "prefix"
-              ]
+              ],
+              "properties": {
+                "prefix": {
+                  "type": "integer"
+                }
+              }
             }
           }
         },
