@@ -212,10 +212,10 @@ func staticNICs(data Data) []staticNIC {
 // hasTalosNetworkConfig reports whether the machine class asks for network
 // settings beyond DHCP.
 func (d Data) hasTalosNetworkConfig() bool {
-	return len(staticNICs(d)) > 0 || len(d.Nameservers) > 0 || len(d.SearchDomains) > 0
+	return len(staticNICs(d)) > 0 || len(d.Nameservers) > 0 || len(d.SearchDomains) > 0 || len(d.TimeServers) > 0
 }
 
-// validateNetworkConfig checks the static IP pools and DNS settings.
+// validateNetworkConfig checks the static IP pools, DNS and time servers.
 func (d Data) validateNetworkConfig() error {
 	gateways := map[bool]string{} // by IPv4
 
@@ -257,6 +257,12 @@ func (d Data) validateNetworkConfig() error {
 	for i, domain := range d.SearchDomains {
 		if domain = strings.TrimSpace(domain); domain == "" || strings.ContainsAny(domain, " \t/") {
 			return fmt.Errorf("search_domains[%d]: %q is not a domain name", i, domain)
+		}
+	}
+
+	for i, server := range d.TimeServers {
+		if server = strings.TrimSpace(server); server == "" || strings.ContainsAny(server, " \t/") {
+			return fmt.Errorf("time_servers[%d]: %q is not a host name or IP address", i, server)
 		}
 	}
 
@@ -541,7 +547,7 @@ func linkName(nic int) string {
 
 // networkConfigDocuments builds the Talos network documents: an alias per
 // adapter, a static address on the adapters with a pool and DHCP on the
-// others, and the DNS settings. Talos stops running DHCP on every link once
+// others, the DNS settings and the time servers. Talos stops running DHCP on every link once
 // one link is configured, so the adapters without a pool get DHCP explicitly.
 // It returns nil when there is nothing to configure.
 func networkConfigDocuments(data Data, macs []string, addrs map[int]netip.Addr) ([]byte, error) {
@@ -602,6 +608,17 @@ func networkConfigDocuments(data Data, macs []string, addrs map[int]netip.Addr) 
 		}
 
 		docs = append(docs, resolver)
+	}
+
+	if len(data.TimeServers) > 0 {
+		timeSync := network.NewTimeSyncConfigV1Alpha1()
+		timeSync.TimeNTP = &network.NTPConfig{}
+
+		for _, server := range data.TimeServers {
+			timeSync.TimeNTP.Servers = append(timeSync.TimeNTP.Servers, strings.TrimSpace(server))
+		}
+
+		docs = append(docs, timeSync)
 	}
 
 	if len(docs) == 0 {

@@ -306,6 +306,8 @@ func TestBuildValidation(t *testing.T) {
 		{"static IP with a null prefix", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [10.0.10.20], prefix: null}\n", false},
 		{"static IP without prefix", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [10.0.10.20]}\n", false},
 		{"static IP range with a prefix length", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [10.0.10.0/24], prefix: 24}\n", false},
+		{"time servers", common + "cluster: prod\ndatastore: auto\ntime_servers: [ntp.example.com, 10.0.10.3]\n", true},
+		{"time server URL", common + "cluster: prod\ndatastore: auto\ntime_servers: [\"ntp://ntp.example.com\"]\n", false},
 		{"nameserver by name", common + "cluster: prod\ndatastore: auto\nnameservers: [dns.example.com]\n", false},
 	} {
 		err := validate(tc.data)

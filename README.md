@@ -22,7 +22,7 @@ A cluster on an older Talos version gets no VMs: the provider reports the versio
 - **[Dropdowns in the Omni machine class form](#machine-class-form)**: datacenters, clusters, hosts, resource pools, datastores, networks, folders, templates, content libraries, storage policies, tags and PCI devices are offered as lists, refreshed from vCenter every 5 minutes.
 - **[`list` command](#listing-the-vcenter-inventory)**: prints everything a machine class can use, from datacenters to passthrough PCI devices.
 - **[Extra network adapters and disks](#additional-network-adapters-and-disks)**: `additional_nics` and `additional_disks` add NICs on other networks and empty data disks, which are deleted with the VM.
-- **[Static IP addresses](#static-ip-addresses)**: give the first and any additional network adapter a fixed address from a pool in the machine class, with gateway and DNS servers. Addresses are unique across the provider's machines, and addresses VMware Tools reports for other VMs are skipped.
+- **[Static IP addresses](#static-ip-addresses)**: give the first and any additional network adapter a fixed address from a pool in the machine class, with gateway, DNS servers and time servers. Addresses are unique across the provider's machines, and addresses VMware Tools reports for other VMs are skipped.
 - **[VM settings](#other-options)**: CPU, memory, disk size, [boot firmware](#boot-firmware), storage policy, VM folder with optional per-cluster subfolders, vCenter tags, a custom CA certificate and [vSphere advanced parameters](#pci-passthrough-and-advanced-parameters).
 - **[PCI passthrough](#pci-passthrough-and-advanced-parameters)**: pass through GPUs and other devices by hardware label, device name (`A100`), vendor and device ID, or PCI address.
 - **[VM tracking by vCenter ID](#vm-tracking)**: each machine remembers its VM's vCenter ID, so deprovisioning never deletes a different VM that happens to have the same name.
@@ -213,6 +213,7 @@ The `providerdata` block of the machine class accepts the following fields:
 | `additional_nics` | no | Network adapters to add after the first one; each entry is a `network`, optionally with a `static_ip`. See [Additional network adapters and disks](#additional-network-adapters-and-disks) |
 | `nameservers` | no | DNS servers for the machine; they replace the ones DHCP hands out |
 | `search_domains` | no | DNS search domains for the machine; they replace the ones DHCP hands out |
+| `time_servers` | no | NTP servers for the machine, by name or address; without them Talos uses `time.cloudflare.com` |
 | **Talos** | | |
 | `ca_cert` | no | PEM-encoded CA certificate to add to the node's trusted roots |
 
@@ -397,6 +398,8 @@ Changing these lists later only affects new machines.
         - "10.0.10.2"
       search_domains:
         - "example.com"
+      time_servers:
+        - "ntp.example.com"
 ```
 
 A `static_ip` block gives an adapter a fixed address instead of DHCP: the first adapter with `static_ip` at the top level, an additional one with `static_ip` in its `additional_nics` entry.
@@ -412,10 +415,11 @@ Each new machine gets the lowest address of the pool, in the order listed, that 
 A machine keeps its addresses for its lifetime; they return to the pool when Omni removes the machine.
 When the pool is used up, the machine waits and the provider tries again every 30 seconds.
 
-The provider writes the settings as Talos network documents: a link alias per adapter, matched by its MAC address, with the address or DHCP, plus a `ResolverConfig` for `nameservers` and `search_domains`.
+The provider writes the settings as Talos network documents: a link alias per adapter, matched by its MAC address, with the address or DHCP, plus a `ResolverConfig` for `nameservers` and `search_domains` and a `TimeSyncConfig` for `time_servers`.
 They go into the config the VM boots with, so the machine can reach Omni through its static address, and into a config patch `000-network-<machine>` in Omni, so they stay once Omni applies its config.
 Once one adapter has a static address, Talos stops running DHCP on the others ([Talos DHCP](https://docs.siderolabs.com/talos/v1.12/networking/configuration/dynamic)), so the provider turns DHCP on for every adapter without `static_ip`.
 Without `nameservers`, Talos uses its defaults, 1.1.1.1 and 8.8.8.8, on a machine without DHCP.
+`time_servers` sets the NTP servers in a `TimeSyncConfig` document. Without them Talos uses `time.cloudflare.com` and waits at boot until the time is synced, so a network without internet access needs its own time servers ([Talos TimeSyncConfig](https://docs.siderolabs.com/talos/v1.12/reference/configuration/network/timesyncconfig)).
 Changing the pools affects new machines only.
 
 ### Boot firmware

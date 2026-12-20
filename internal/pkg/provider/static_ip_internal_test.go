@@ -180,6 +180,9 @@ func TestValidateNetworkConfig(t *testing.T) {
 		},
 		{name: "bad nameserver", data: Data{Nameservers: []string{"dns.example.com"}}, wantErr: `nameservers[0]: "dns.example.com" is not an IP address`},
 		{name: "bad search domain", data: Data{SearchDomains: []string{"example.com", " "}}, wantErr: `search_domains[1]`},
+		{name: "time servers by name and address", data: Data{TimeServers: []string{"ntp.example.com", "10.0.0.3", "fd00::123"}}},
+		{name: "empty time server", data: Data{TimeServers: []string{""}}, wantErr: `time_servers[0]: "" is not a host name or IP address`},
+		{name: "time server URL", data: Data{TimeServers: []string{"ntp://ntp.example.com"}}, wantErr: `time_servers[0]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -264,6 +267,7 @@ func TestNetworkConfigDocuments(t *testing.T) {
 		AdditionalNICs: []AdditionalNIC{{Network: "dhcp"}, {Network: "storage", StaticIP: &StaticIP{Addresses: []string{"192.168.5.10"}, Prefix: 24}}},
 		Nameservers:    []string{"10.0.0.2"},
 		SearchDomains:  []string{"example.com"},
+		TimeServers:    []string{"ntp.example.com", " 10.0.0.3 "},
 	}
 	macs := []string{"00:50:56:00:00:01", "00:50:56:00:00:02", "00:50:56:00:00:03"}
 	addrs := map[int]netip.Addr{0: netip.MustParseAddr("10.0.0.10"), 2: netip.MustParseAddr("192.168.5.10")}
@@ -281,6 +285,7 @@ func TestNetworkConfigDocuments(t *testing.T) {
 		"kind: DHCPv4Config\nname: net1",
 		"kind: LinkConfig\nname: net2\nup: true\naddresses:\n    - address: 192.168.5.10/24\n",
 		"kind: ResolverConfig\nnameservers:\n    - address: 10.0.0.2\nsearchDomains:\n    domains:\n        - example.com",
+		"kind: TimeSyncConfig\nntp:\n    servers:\n        - ntp.example.com\n        - 10.0.0.3\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("network config lacks\n%s\ngot:\n%s", want, text)
@@ -300,8 +305,8 @@ func TestNetworkConfigDocuments(t *testing.T) {
 		t.Fatalf("Talos cannot load the config: %v\n%s", err, joined)
 	}
 
-	if got := len(cfg.Documents()); got != 8 {
-		t.Errorf("Talos read %d documents, want 8 (hostname, 3 aliases, 2 links, DHCP, resolver)", got)
+	if got := len(cfg.Documents()); got != 9 {
+		t.Errorf("Talos read %d documents, want 9 (hostname, 3 aliases, 2 links, DHCP, resolver, time sync)", got)
 	}
 
 	for _, doc := range cfg.Documents() {
@@ -325,6 +330,24 @@ func TestNetworkConfigDocuments(t *testing.T) {
 		}
 
 		if strings.Contains(string(out), "Link") || !strings.Contains(string(out), "kind: ResolverConfig") {
+			t.Fatalf("got:\n%s", out)
+		}
+	})
+
+	t.Run("time servers only", func(t *testing.T) {
+		t.Parallel()
+
+		data := Data{TimeServers: []string{"ntp.example.com"}}
+		if !data.hasTalosNetworkConfig() {
+			t.Fatal("time servers alone do not count as network settings")
+		}
+
+		out, err := networkConfigDocuments(data, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if strings.Contains(string(out), "Link") || strings.Contains(string(out), "Resolver") || !strings.Contains(string(out), "kind: TimeSyncConfig") {
 			t.Fatalf("got:\n%s", out)
 		}
 	})

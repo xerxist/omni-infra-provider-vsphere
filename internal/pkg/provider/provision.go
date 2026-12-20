@@ -1086,7 +1086,7 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 					return fmt.Errorf("VM %q: %w", vmName, err)
 				}
 
-				fields := []zap.Field{zap.String("name", vmName), zap.Strings("nameservers", data.Nameservers)}
+				fields := []zap.Field{zap.String("name", vmName), zap.Strings("nameservers", data.Nameservers), zap.Strings("time_servers", data.TimeServers)}
 				for nic, addr := range addrs {
 					fields = append(fields, zap.String(linkName(nic), addr.String()))
 				}

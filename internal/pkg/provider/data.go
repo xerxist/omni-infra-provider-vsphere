@@ -96,7 +96,11 @@ type Data struct {
 	// replace what DHCP hands out.
 	Nameservers   []string `yaml:"nameservers,omitempty"`
 	SearchDomains []string `yaml:"search_domains,omitempty"`
-	Template      string   `yaml:"template"` // VM template name to clone from (inventory)
+	// TimeServers are the NTP servers of the machine, by name or address.
+	// Talos uses time.cloudflare.com without them and waits at boot until the
+	// time is synced.
+	TimeServers []string `yaml:"time_servers,omitempty"`
+	Template    string   `yaml:"template"` // VM template name to clone from (inventory)
 	// ContentLibrary + LibraryItem select a vSphere Content Library OVF item to
 	// deploy from, as an alternative to cloning an inventory Template. Optional;
 	// mutually exclusive with Template. See issue #25.

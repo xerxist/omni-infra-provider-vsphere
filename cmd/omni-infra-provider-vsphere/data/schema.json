@@ -344,6 +344,16 @@
         "minLength": 1
       }
     },
+    "time_servers": {
+      "title": "Network: Time servers (NTP), such as ntp.example.com or 10.0.10.3",
+      "type": "array",
+      "description": "NTP servers for the machine, by name or address. Without them Talos uses time.cloudflare.com and waits at boot until the time is synced, so set them on networks without internet access.",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[^\\s/]+$"
+      }
+    },
     "ca_cert": {
       "title": "Talos: Trusted CA certificates",
       "type": "string",
