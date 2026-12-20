@@ -22,6 +22,7 @@ A cluster on an older Talos version gets no VMs: the provider reports the versio
 - **[Dropdowns in the Omni machine class form](#machine-class-form)**: datacenters, clusters, hosts, resource pools, datastores, networks, folders, templates, content libraries, storage policies, tags and PCI devices are offered as lists, refreshed from vCenter every 5 minutes.
 - **[`list` command](#listing-the-vcenter-inventory)**: prints everything a machine class can use, from datacenters to passthrough PCI devices.
 - **[Extra network adapters and disks](#additional-network-adapters-and-disks)**: `additional_nics` and `additional_disks` add NICs on other networks and empty data disks, which are deleted with the VM.
+- **[Static IP addresses](#static-ip-addresses)**: give the first and any additional network adapter a fixed address from a pool in the machine class, with gateway and DNS servers. Addresses are unique across the provider's machines, and addresses VMware Tools reports for other VMs are skipped.
 - **[VM settings](#other-options)**: CPU, memory, disk size, [boot firmware](#boot-firmware), storage policy, VM folder with optional per-cluster subfolders, vCenter tags, a custom CA certificate and [vSphere advanced parameters](#pci-passthrough-and-advanced-parameters).
 - **[PCI passthrough](#pci-passthrough-and-advanced-parameters)**: pass through GPUs and other devices by hardware label, device name (`A100`), vendor and device ID, or PCI address.
 - **[VM tracking by vCenter ID](#vm-tracking)**: each machine remembers its VM's vCenter ID, so deprovisioning never deletes a different VM that happens to have the same name.
@@ -177,30 +178,38 @@ The `providerdata` block of the machine class accepts the following fields:
 
 | Field | Required | Description |
 | --- | --- | --- |
+| **Placement** | | |
 | `datacenter` | yes | vSphere datacenter name |
-| `resource_pool` | yes\*\* | Resource pool to place the VM in (\*\*set at least one of `resource_pool`, `cluster` and `host`; see [Placement](#placement)) |
 | `cluster` | no | Compute cluster to run the VM in; its root resource pool is used when `resource_pool` is empty |
 | `host` | no | ESXi host to pin the VM to |
+| `resource_pool` | yes\*\* | Resource pool to place the VM in (\*\*set at least one of `resource_pool`, `cluster` and `host`; see [Placement](#placement)) |
+| `folder` | no | VM folder path |
+| `cluster_folder` | no | When `true`, VMs are placed in a subfolder named after the cluster, created automatically under `folder` (or the datacenter VM folder) |
 | `datastore` | yes | Datastore to clone the VM onto, or `auto` to let the provider pick one |
-| `network` | yes | Network to attach the VM's adapter to |
+| `storage_policy` | no | Name of a vSphere Storage Policy (SPBM) applied to the VM home and disks; the datastore default policy is used when omitted |
+| `tags` | no | List of vCenter tags to attach to the VM; each entry is a tag name, or `category/name` when the tag name is not unique across categories |
+| **Image** | | |
+| `image_import` | yes\* | `true` to import the Talos image from the Image Factory; see [Talos images from the Image Factory](#talos-images-from-the-image-factory) |
+| `initial_extensions` | no | Official Talos extensions, such as `siderolabs/iscsi-tools`, added to the image of new machines; needs `image_import`. VMware Tools are always added |
 | `template` | yes\* | Name of the OVA template to clone from (\*set exactly one image source: `template`, `content_library` with `library_item`, or `image_import`) |
 | `content_library` | yes\* | Content Library name |
 | `library_item` | yes\* | Name of the content library item |
-| `image_import` | yes\* | `true` to import the Talos image from the Image Factory; see [Talos images from the Image Factory](#talos-images-from-the-image-factory) |
-| `initial_extensions` | no | Official Talos extensions, such as `siderolabs/iscsi-tools`, added to the image of new machines; needs `image_import`. VMware Tools are always added |
+| **Hardware** | | |
 | `cpu` | yes | Number of vCPUs |
-| `memory` | yes | Memory in MB |
-| `disk_size` | yes | Boot disk size in GB |
+| `memory` | yes | Memory in MiB |
+| `disk_size` | yes | Boot disk size in GiB |
 | `firmware` | no | Boot firmware for the VM, `bios` or `efi`; inherited from the template or OVF when omitted |
-| `folder` | no | VM folder path |
-| `cluster_folder` | no | When `true`, VMs are placed in a subfolder named after the cluster, created automatically under `folder` (or the datacenter VM folder) |
-| `storage_policy` | no | Name of a vSphere Storage Policy (SPBM) applied to the VM home and disks; the datastore default policy is used when omitted |
-| `ca_cert` | no | PEM-encoded CA certificate to add to the node's trusted roots |
-| `tags` | no | List of vCenter tags to attach to the VM; each entry is a tag name, or `category/name` when the tag name is not unique across categories |
+| `additional_disks` | no | Empty disks to add after the boot disk; each entry is a `size` in GiB. Deleted with the VM |
 | `pci_devices` | no | List of physical PCI devices to pass through to the VM; each entry selects a device by `label`, `name`, `vendor_id` and `device_id`, or `address`. An entry may repeat to ask for several such devices |
 | `extra_config` | no | List of vSphere Advanced Parameters to set on the VM; each entry is a `key` and a `value` |
-| `additional_nics` | no | Network adapters to add after the first one; each entry is a `network`. See [Additional network adapters and disks](#additional-network-adapters-and-disks) |
-| `additional_disks` | no | Empty disks to add after the boot disk; each entry is a `size` in GiB. Deleted with the VM |
+| **Network** | | |
+| `network` | yes | Network to attach the VM's adapter to |
+| `static_ip` | no | Fixed address for the first network adapter, from a pool: `addresses`, `prefix` and optionally `gateway`. See [Static IP addresses](#static-ip-addresses) |
+| `additional_nics` | no | Network adapters to add after the first one; each entry is a `network`, optionally with a `static_ip`. See [Additional network adapters and disks](#additional-network-adapters-and-disks) |
+| `nameservers` | no | DNS servers for the machine; they replace the ones DHCP hands out |
+| `search_domains` | no | DNS search domains for the machine; they replace the ones DHCP hands out |
+| **Talos** | | |
+| `ca_cert` | no | PEM-encoded CA certificate to add to the node's trusted roots |
 
 ### Machine class check
 
@@ -352,7 +361,7 @@ They apply when a machine is created. Changing them does not touch existing mach
 ```
 
 `additional_nics` adds a VMXNET3 adapter for each entry after the first adapter (the one `network` sets), up to 9; the same network may be listed more than once.
-Talos runs DHCP on every physical link until any link is configured explicitly in the machine config, so a network without DHCP needs a static configuration through an Omni config patch ([Talos DHCP](https://docs.siderolabs.com/talos/v1.12/networking/configuration/dynamic)).
+Talos runs DHCP on the adapters; give an adapter on a network without DHCP a [static IP](#static-ip-addresses).
 
 `additional_disks` adds empty, thin-provisioned disks after the boot disk, up to 14, on the boot disk's datastore and controller, with `storage_policy` when it is set.
 They are deleted with the VM, so do not keep data on them that must outlive the machine.
@@ -361,6 +370,48 @@ Talos leaves them alone until a volume is configured for them, for example with 
 Both are added while the VM is still powered off, in a step of their own; a step that is retried does not add anything twice.
 The template or OVF should have one network adapter and one disk, as the provider counts the adapters and disks after the first as the additional ones.
 Changing these lists later only affects new machines.
+
+### Static IP addresses
+
+```yaml
+      network: "VM Network"
+      static_ip:
+        addresses:
+          - "10.0.10.20-10.0.10.49"
+          - "10.0.10.60"
+        prefix: 24
+        gateway: "10.0.10.1"
+      additional_nics:
+        - network: "storage-vlan"
+          static_ip:
+            addresses:
+              - "192.168.50.20-192.168.50.49"
+            prefix: 24
+        - network: "backup-vlan" # DHCP
+      nameservers:
+        - "10.0.10.2"
+      search_domains:
+        - "example.com"
+```
+
+A `static_ip` block gives an adapter a fixed address instead of DHCP: the first adapter with `static_ip` at the top level, an additional one with `static_ip` in its `additional_nics` entry.
+`addresses` is the pool, as single addresses and ranges (`first-last`) in one subnet, IPv4 or IPv6; `prefix` is the subnet's prefix length.
+Set `gateway` on one adapter only, as it becomes the default route.
+
+Each new machine gets the lowest address of the pool, in the order listed, that is not taken:
+
+- by another machine of this provider, including one that is still being created;
+- by a VM in the same datacenter that reports it through VMware Tools (VMs the vCenter user cannot see, and other devices on the network, are not checked: leave their addresses out of the pool);
+- by a gateway or DNS server of the machine class, or the network and broadcast address of an IPv4 subnet.
+
+A machine keeps its addresses for its lifetime; they return to the pool when Omni removes the machine.
+When the pool is used up, the machine waits and the provider tries again every 30 seconds.
+
+The provider writes the settings as Talos network documents: a link alias per adapter, matched by its MAC address, with the address or DHCP, plus a `ResolverConfig` for `nameservers` and `search_domains`.
+They go into the config the VM boots with, so the machine can reach Omni through its static address, and into a config patch `000-network-<machine>` in Omni, so they stay once Omni applies its config.
+Once one adapter has a static address, Talos stops running DHCP on the others ([Talos DHCP](https://docs.siderolabs.com/talos/v1.12/networking/configuration/dynamic)), so the provider turns DHCP on for every adapter without `static_ip`.
+Without `nameservers`, Talos uses its defaults, 1.1.1.1 and 8.8.8.8, on a machine without DHCP.
+Changing the pools affects new machines only.
 
 ### Boot firmware
 
@@ -448,6 +499,9 @@ spec:
 Size `pciPassthru.64bitMMIOSizeGB` to comfortably exceed the total BAR size of the passed-through devices; too small a value shows up as a power-on failure rather than a configuration error.
 
 ### Machine class form
+
+The form shows the fields in groups, in the order of the table above: Placement, Image, Hardware, Network and Talos.
+Omni's form has no sections, so each label starts with its group name, such as `Placement: Datacenter`.
 
 When the provider starts and every 5 minutes after that, it reads vCenter and fills the machine class form in Omni with what it finds.
 These fields become dropdowns:

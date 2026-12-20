@@ -61,19 +61,14 @@ func attachAdditionalNICs(ctx context.Context, finder *find.Finder, vm *object.V
 		existing[nicBackingKey(device.GetVirtualDevice().Backing)]++
 	}
 
+	backings, err := additionalNICBackings(ctx, finder, data)
+	if err != nil {
+		return err
+	}
+
 	var toAdd []types.BaseVirtualDevice
 
-	for i, nic := range data.AdditionalNICs {
-		network, err := finder.Network(ctx, nic.Network)
-		if err != nil {
-			return fmt.Errorf("additional_nics[%d]: failed to find network %q: %w", i, nic.Network, err)
-		}
-
-		backing, err := network.EthernetCardBackingInfo(ctx)
-		if err != nil {
-			return fmt.Errorf("additional_nics[%d]: failed to read network %q: %w", i, nic.Network, err)
-		}
-
+	for i, backing := range backings {
 		key := nicBackingKey(backing)
 		if existing[key] > 0 {
 			existing[key]--
@@ -100,6 +95,44 @@ func attachAdditionalNICs(ctx context.Context, finder *find.Finder, vm *object.V
 	}
 
 	return nil
+}
+
+// additionalNICBackings returns the NIC backing of every additional network,
+// in order.
+func additionalNICBackings(ctx context.Context, finder *find.Finder, data Data) ([]types.BaseVirtualDeviceBackingInfo, error) {
+	backings := make([]types.BaseVirtualDeviceBackingInfo, 0, len(data.AdditionalNICs))
+
+	for i, nic := range data.AdditionalNICs {
+		network, err := finder.Network(ctx, nic.Network)
+		if err != nil {
+			return nil, fmt.Errorf("additional_nics[%d]: failed to find network %q: %w", i, nic.Network, err)
+		}
+
+		backing, err := network.EthernetCardBackingInfo(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("additional_nics[%d]: failed to read network %q: %w", i, nic.Network, err)
+		}
+
+		backings = append(backings, backing)
+	}
+
+	return backings, nil
+}
+
+// additionalNICKeys returns the backing key of every additional network, in
+// order.
+func additionalNICKeys(ctx context.Context, finder *find.Finder, data Data) ([]string, error) {
+	backings, err := additionalNICBackings(ctx, finder, data)
+	if err != nil {
+		return nil, err
+	}
+
+	keys := make([]string, 0, len(backings))
+	for _, backing := range backings {
+		keys = append(keys, nicBackingKey(backing))
+	}
+
+	return keys, nil
 }
 
 // attachAdditionalDisks adds the additional disks the VM lacks, thin-provisioned

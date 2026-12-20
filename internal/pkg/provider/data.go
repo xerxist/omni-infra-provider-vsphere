@@ -89,7 +89,14 @@ type Data struct {
 	// cloned VM (home and disks). Optional; when empty the datastore default policy is used.
 	StoragePolicy string `yaml:"storage_policy"`
 	Network       string `yaml:"network"`
-	Template      string `yaml:"template"` // VM template name to clone from (inventory)
+	// StaticIP gives the first network adapter an address from a pool instead
+	// of DHCP; nil or without addresses keeps DHCP.
+	StaticIP *StaticIP `yaml:"static_ip,omitempty"`
+	// Nameservers and SearchDomains set the DNS resolver of the machine. They
+	// replace what DHCP hands out.
+	Nameservers   []string `yaml:"nameservers,omitempty"`
+	SearchDomains []string `yaml:"search_domains,omitempty"`
+	Template      string   `yaml:"template"` // VM template name to clone from (inventory)
 	// ContentLibrary + LibraryItem select a vSphere Content Library OVF item to
 	// deploy from, as an alternative to cloning an inventory Template. Optional;
 	// mutually exclusive with Template. See issue #25.
@@ -142,6 +149,8 @@ type Data struct {
 type AdditionalNIC struct {
 	// Network is the network name, resolved like Data.Network.
 	Network string `yaml:"network"`
+	// StaticIP gives the adapter an address from a pool instead of DHCP.
+	StaticIP *StaticIP `yaml:"static_ip,omitempty"`
 }
 
 // AdditionalDisk is an empty disk added after the boot disk.
@@ -247,6 +256,10 @@ func (d Data) Validate() error {
 		if strings.TrimSpace(nic.Network) == "" {
 			return fmt.Errorf("additional_nics[%d]: network is empty", i)
 		}
+	}
+
+	if err := d.validateNetworkConfig(); err != nil {
+		return err
 	}
 
 	if len(d.AdditionalDisks) > maxAdditionalDisks {

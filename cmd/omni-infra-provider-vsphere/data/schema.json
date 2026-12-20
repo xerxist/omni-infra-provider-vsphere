@@ -1,93 +1,48 @@
 {
   "type": "object",
   "properties": {
-    "cpu": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "memory": {
-      "type": "integer",
-      "minimum": 2048,
-      "description": "In MiB"
-    },
-    "disk_size": {
-      "type": "integer",
-      "minimum": 10,
-      "description": "In GiB"
-    },
-    "network": {
-      "type": "string",
-      "description": "network name"
-    },
-    "datastore": {
-      "type": "string",
-      "description": "datastore name, or \"auto\" to pick the accessible datastore with the most free space that the target hosts can reach"
-    },
-    "storage_policy": {
-      "type": "string",
-      "description": "vSphere Storage Policy (SPBM) name applied to the VM home and disks (optional). The datastore default policy is used when omitted. The policy must already exist in vCenter."
-    },
     "datacenter": {
+      "title": "Placement: Datacenter",
       "type": "string",
       "description": "datacenter name"
     },
-    "resource_pool": {
-      "type": "string",
-      "description": "resource pool name or path. Set resource_pool, cluster or host to choose where the VM runs; without resource_pool the root pool of the cluster, or of the host's cluster or standalone host, is used"
-    },
     "cluster": {
+      "title": "Placement: Cluster",
       "type": "string",
       "description": "compute cluster name (optional). Without resource_pool the VM goes into the cluster's root pool; with it, the pool must belong to this cluster"
     },
     "host": {
+      "title": "Placement: Host",
       "type": "string",
       "description": "ESXi host name (optional). Pins the VM to this host, which must belong to the cluster or standalone host of the resource pool"
     },
-    "template": {
+    "resource_pool": {
+      "title": "Placement: Resource pool",
       "type": "string",
-      "description": "VM template name to clone from"
-    },
-    "content_library": {
-      "type": "string",
-      "description": "content library name"
-    },
-    "library_item": {
-      "type": "string",
-      "description": "OVF item name in the content library"
-    },
-    "image_import": {
-      "type": "boolean",
-      "description": "Take the Talos image from the Image Factory instead of template or content_library: the provider imports it into the content library set in its config, once per Talos version and extension set, and reuses it. Leave template, content_library and library_item empty."
-    },
-    "initial_extensions": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "pattern": "^siderolabs/[a-z0-9][a-z0-9-]*$"
-      },
-      "description": "Official Talos extensions such as siderolabs/iscsi-tools, added to the extensions Omni asks for (requires image_import). VMware Tools (siderolabs/vmtoolsd-guest-agent) are always added. Applies to new machines only; change extensions of existing machines in Omni."
-    },
-    "firmware": {
-      "type": "string",
-      "description": "Boot firmware for the VM. Talos OVAs from factory.talos.dev import as bios.",
-      "enum": [
-        "bios",
-        "efi"
-      ]
+      "description": "resource pool name or path. Set resource_pool, cluster or host to choose where the VM runs; without resource_pool the root pool of the cluster, or of the host's cluster or standalone host, is used"
     },
     "folder": {
+      "title": "Placement: Folder",
       "type": "string",
       "description": "VM folder path (optional, defaults to datacenter VM folder)"
     },
     "cluster_folder": {
+      "title": "Placement: Folder per cluster",
       "type": "boolean",
       "description": "Place VMs in a subfolder named after the cluster (best-effort, derived from the machine set name), created automatically under the folder above (or the datacenter VM folder)"
     },
-    "ca_cert": {
+    "datastore": {
+      "title": "Placement: Datastore",
       "type": "string",
-      "description": "PEM-encoded CA certificate(s) to trust on the machine. Provide the full certificate block including BEGIN/END lines. Multiple certificates can be concatenated."
+      "description": "datastore name, or \"auto\" to pick the accessible datastore with the most free space that the target hosts can reach"
+    },
+    "storage_policy": {
+      "title": "Placement: Storage policy",
+      "type": "string",
+      "description": "vSphere Storage Policy (SPBM) name applied to the VM home and disks (optional). The datastore default policy is used when omitted. The policy must already exist in vCenter."
     },
     "tags": {
+      "title": "Placement: vCenter tags",
       "type": "array",
       "items": {
         "type": "string",
@@ -95,15 +50,94 @@
       },
       "description": "vCenter tags to attach to the VM (optional). Each entry is a tag name, or \"category/name\" when the tag name exists in multiple categories. Tags must already exist in vCenter."
     },
+    "image_import": {
+      "title": "Image: Import from Image Factory",
+      "type": "boolean",
+      "description": "Take the Talos image from the Image Factory instead of template or content_library: the provider imports it into the content library set in its config, once per Talos version and extension set, and reuses it. Leave template, content_library and library_item empty."
+    },
+    "initial_extensions": {
+      "title": "Image: Extensions",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^siderolabs/[a-z0-9][a-z0-9-]*$"
+      },
+      "description": "Official Talos extensions such as siderolabs/iscsi-tools, added to the extensions Omni asks for (requires image_import). VMware Tools (siderolabs/vmtoolsd-guest-agent) are always added. Applies to new machines only; change extensions of existing machines in Omni."
+    },
+    "template": {
+      "title": "Image: Template",
+      "type": "string",
+      "description": "VM template name to clone from"
+    },
+    "content_library": {
+      "title": "Image: Content library",
+      "type": "string",
+      "description": "content library name"
+    },
+    "library_item": {
+      "title": "Image: Library item",
+      "type": "string",
+      "description": "OVF item name in the content library"
+    },
+    "cpu": {
+      "title": "Hardware: CPUs",
+      "type": "integer",
+      "minimum": 1
+    },
+    "memory": {
+      "title": "Hardware: Memory (MiB)",
+      "type": "integer",
+      "minimum": 2048,
+      "description": "In MiB"
+    },
+    "disk_size": {
+      "title": "Hardware: Boot disk (GiB)",
+      "type": "integer",
+      "minimum": 10,
+      "description": "In GiB"
+    },
+    "firmware": {
+      "title": "Hardware: Firmware",
+      "type": "string",
+      "description": "Boot firmware for the VM. Talos OVAs from factory.talos.dev import as bios.",
+      "enum": [
+        "bios",
+        "efi"
+      ]
+    },
+    "additional_disks": {
+      "title": "Hardware: Additional disks",
+      "type": "array",
+      "maxItems": 14,
+      "description": "Empty disks to add after the boot disk, thin-provisioned on the VM's datastore; deleted with the VM",
+      "items": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "disk size in GiB"
+          }
+        },
+        "required": [
+          "size"
+        ]
+      }
+    },
     "pci_devices": {
+      "title": "Hardware: PCI devices",
       "type": "array",
       "description": "PCI devices to pass through to the VM",
       "items": {
         "type": "object",
         "minProperties": 1,
         "dependentRequired": {
-          "vendor_id": ["device_id"],
-          "device_id": ["vendor_id"]
+          "vendor_id": [
+            "device_id"
+          ],
+          "device_id": [
+            "vendor_id"
+          ]
         },
         "properties": {
           "label": {
@@ -134,39 +168,8 @@
         }
       }
     },
-    "additional_nics": {
-      "type": "array",
-      "maxItems": 9,
-      "description": "Network adapters to add after the first one (which uses network); Talos runs DHCP on them unless configured otherwise",
-      "items": {
-        "type": "object",
-        "properties": {
-          "network": {
-            "type": "string",
-            "minLength": 1,
-            "description": "network name"
-          }
-        },
-        "required": ["network"]
-      }
-    },
-    "additional_disks": {
-      "type": "array",
-      "maxItems": 14,
-      "description": "Empty disks to add after the boot disk, thin-provisioned on the VM's datastore; deleted with the VM",
-      "items": {
-        "type": "object",
-        "properties": {
-          "size": {
-            "type": "integer",
-            "minimum": 1,
-            "description": "disk size in GiB"
-          }
-        },
-        "required": ["size"]
-      }
-    },
     "extra_config": {
+      "title": "Hardware: Advanced parameters",
       "type": "array",
       "description": "vSphere Advanced Parameters to set on the VM",
       "items": {
@@ -183,8 +186,120 @@
             "description": "parameter value as vCenter stores it, e.g. \"TRUE\""
           }
         },
-        "required": ["key", "value"]
+        "required": [
+          "key",
+          "value"
+        ]
       }
+    },
+    "network": {
+      "title": "Network: Network",
+      "type": "string",
+      "description": "network name"
+    },
+    "static_ip": {
+      "title": "Network: Static IP",
+      "type": "object",
+      "description": "Give this network adapter a fixed address from a pool instead of DHCP. Each machine gets the lowest address that no other machine of this provider has and no VM in the datacenter reports through VMware Tools. Leave empty for DHCP.",
+      "properties": {
+        "addresses": {
+          "type": "array",
+          "description": "Pool of addresses to hand out: single addresses such as \"10.0.0.10\" and ranges such as \"10.0.0.10-10.0.0.50\", all in one subnet",
+          "items": {
+            "type": "string",
+            "pattern": "^\\s*[0-9A-Fa-f.:]+\\s*(-\\s*[0-9A-Fa-f.:]+\\s*)?$"
+          }
+        },
+        "prefix": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128,
+          "description": "Prefix length of the subnet, such as 24"
+        },
+        "gateway": {
+          "type": "string",
+          "pattern": "^[0-9A-Fa-f.:]+$",
+          "description": "Default gateway (optional); set it on one network adapter only"
+        }
+      },
+      "dependentRequired": {
+        "addresses": [
+          "prefix"
+        ]
+      }
+    },
+    "additional_nics": {
+      "title": "Network: Additional network adapters",
+      "type": "array",
+      "maxItems": 9,
+      "description": "Network adapters to add after the first one (which uses network); Talos runs DHCP on them unless they have a static IP",
+      "items": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "type": "string",
+            "minLength": 1,
+            "description": "network name"
+          },
+          "static_ip": {
+            "title": "Static IP",
+            "type": "object",
+            "description": "Give this network adapter a fixed address from a pool instead of DHCP. Each machine gets the lowest address that no other machine of this provider has and no VM in the datacenter reports through VMware Tools. Leave empty for DHCP.",
+            "properties": {
+              "addresses": {
+                "type": "array",
+                "description": "Pool of addresses to hand out: single addresses such as \"10.0.0.10\" and ranges such as \"10.0.0.10-10.0.0.50\", all in one subnet",
+                "items": {
+                  "type": "string",
+                  "pattern": "^\\s*[0-9A-Fa-f.:]+\\s*(-\\s*[0-9A-Fa-f.:]+\\s*)?$"
+                }
+              },
+              "prefix": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 128,
+                "description": "Prefix length of the subnet, such as 24"
+              },
+              "gateway": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f.:]+$",
+                "description": "Default gateway (optional); set it on one network adapter only"
+              }
+            },
+            "dependentRequired": {
+              "addresses": [
+                "prefix"
+              ]
+            }
+          }
+        },
+        "required": [
+          "network"
+        ]
+      }
+    },
+    "nameservers": {
+      "title": "Network: DNS servers",
+      "type": "array",
+      "description": "DNS servers for the machine, such as \"10.0.0.2\"; they replace the ones DHCP hands out. Needed with static IPs unless the defaults (1.1.1.1 and 8.8.8.8) are reachable.",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9A-Fa-f.:]+$"
+      }
+    },
+    "search_domains": {
+      "title": "Network: DNS search domains",
+      "type": "array",
+      "description": "Domains appended to short host names, such as \"example.com\"; they replace the ones DHCP hands out",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "ca_cert": {
+      "title": "Talos: Trusted CA certificates",
+      "type": "string",
+      "description": "PEM-encoded CA certificate(s) to trust on the machine. Provide the full certificate block including BEGIN/END lines. Multiple certificates can be concatenated."
     }
   },
   "required": [
@@ -196,11 +311,31 @@
     "datacenter"
   ],
   "dependentRequired": {
-    "initial_extensions": ["image_import"]
+    "initial_extensions": [
+      "image_import"
+    ]
   },
   "oneOf": [
-    {"required": ["template"]},
-    {"required": ["content_library", "library_item"]},
-    {"required": ["image_import"], "properties": {"image_import": {"const": true}}}
+    {
+      "required": [
+        "template"
+      ]
+    },
+    {
+      "required": [
+        "content_library",
+        "library_item"
+      ]
+    },
+    {
+      "required": [
+        "image_import"
+      ],
+      "properties": {
+        "image_import": {
+          "const": true
+        }
+      }
+    }
   ]
 }

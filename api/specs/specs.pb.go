@@ -34,9 +34,13 @@ type MachineSpec struct {
 	// vCenter managed object ID of the VM (e.g. "vm-1234"), recorded when the VM is
 	// created. Later steps and deprovisioning look the VM up by this ID rather than
 	// by name, so a different VM with the same name is never touched.
-	VmMoref       string `protobuf:"bytes,23,opt,name=vm_moref,json=vmMoref,proto3" json:"vm_moref,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	VmMoref string `protobuf:"bytes,23,opt,name=vm_moref,json=vmMoref,proto3" json:"vm_moref,omitempty"`
+	// Static addresses handed out from the machine class pools, one per network
+	// adapter that has a pool. Kept so a retried step reuses them and other
+	// machines never get the same address.
+	StaticAddresses []*StaticAddress `protobuf:"bytes,24,rep,name=static_addresses,json=staticAddresses,proto3" json:"static_addresses,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *MachineSpec) Reset() {
@@ -125,11 +129,73 @@ func (x *MachineSpec) GetVmMoref() string {
 	return ""
 }
 
+func (x *MachineSpec) GetStaticAddresses() []*StaticAddress {
+	if x != nil {
+		return x.StaticAddresses
+	}
+	return nil
+}
+
+// StaticAddress is the address of one network adapter.
+type StaticAddress struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Adapter number: 0 is the first adapter (network), n is additional_nics[n-1].
+	Nic uint32 `protobuf:"varint,1,opt,name=nic,proto3" json:"nic,omitempty"`
+	// IP address without prefix length, such as "10.0.0.10".
+	Address       string `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StaticAddress) Reset() {
+	*x = StaticAddress{}
+	mi := &file_specs_specs_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StaticAddress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StaticAddress) ProtoMessage() {}
+
+func (x *StaticAddress) ProtoReflect() protoreflect.Message {
+	mi := &file_specs_specs_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StaticAddress.ProtoReflect.Descriptor instead.
+func (*StaticAddress) Descriptor() ([]byte, []int) {
+	return file_specs_specs_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *StaticAddress) GetNic() uint32 {
+	if x != nil {
+		return x.Nic
+	}
+	return 0
+}
+
+func (x *StaticAddress) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
 var File_specs_specs_proto protoreflect.FileDescriptor
 
 const file_specs_specs_proto_rawDesc = "" +
 	"\n" +
-	"\x11specs/specs.proto\x12\bemuspecs\"\xfa\x01\n" +
+	"\x11specs/specs.proto\x12\bemuspecs\"\xbe\x02\n" +
 	"\vMachineSpec\x12\x12\n" +
 	"\x04uuid\x18\x01 \x01(\tR\x04uuid\x12!\n" +
 	"\fschematic_id\x18\x02 \x01(\tR\vschematicId\x12#\n" +
@@ -141,7 +207,11 @@ const file_specs_specs_proto_rawDesc = "" +
 	"\n" +
 	"datacenter\x18\x16 \x01(\tR\n" +
 	"datacenter\x12\x19\n" +
-	"\bvm_moref\x18\x17 \x01(\tR\avmMorefB:Z8github.com/xerxist/omni-infra-provider-vsphere/api/specsb\x06proto3"
+	"\bvm_moref\x18\x17 \x01(\tR\avmMoref\x12B\n" +
+	"\x10static_addresses\x18\x18 \x03(\v2\x17.emuspecs.StaticAddressR\x0fstaticAddresses\";\n" +
+	"\rStaticAddress\x12\x10\n" +
+	"\x03nic\x18\x01 \x01(\rR\x03nic\x12\x18\n" +
+	"\aaddress\x18\x02 \x01(\tR\aaddressB:Z8github.com/xerxist/omni-infra-provider-vsphere/api/specsb\x06proto3"
 
 var (
 	file_specs_specs_proto_rawDescOnce sync.Once
@@ -155,16 +225,18 @@ func file_specs_specs_proto_rawDescGZIP() []byte {
 	return file_specs_specs_proto_rawDescData
 }
 
-var file_specs_specs_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_specs_specs_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_specs_specs_proto_goTypes = []any{
-	(*MachineSpec)(nil), // 0: emuspecs.MachineSpec
+	(*MachineSpec)(nil),   // 0: emuspecs.MachineSpec
+	(*StaticAddress)(nil), // 1: emuspecs.StaticAddress
 }
 var file_specs_specs_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: emuspecs.MachineSpec.static_addresses:type_name -> emuspecs.StaticAddress
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_specs_specs_proto_init() }
@@ -178,7 +250,7 @@ func file_specs_specs_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_specs_specs_proto_rawDesc), len(file_specs_specs_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

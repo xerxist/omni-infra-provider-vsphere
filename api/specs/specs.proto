@@ -16,4 +16,16 @@ message MachineSpec {
   // created. Later steps and deprovisioning look the VM up by this ID rather than
   // by name, so a different VM with the same name is never touched.
   string vm_moref = 23;
+  // Static addresses handed out from the machine class pools, one per network
+  // adapter that has a pool. Kept so a retried step reuses them and other
+  // machines never get the same address.
+  repeated StaticAddress static_addresses = 24;
+}
+
+// StaticAddress is the address of one network adapter.
+message StaticAddress {
+  // Adapter number: 0 is the first adapter (network), n is additional_nics[n-1].
+  uint32 nic = 1;
+  // IP address without prefix length, such as "10.0.0.10".
+  string address = 2;
 }

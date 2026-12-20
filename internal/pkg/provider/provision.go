@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path"
 	"strings"
@@ -64,6 +65,12 @@ type Provisioner struct {
 	// privilegeCheck reports the session's privileges for preflight; nil asks
 	// vCenter. Tests set it, as the simulator grants every privilege.
 	privilegeCheck privilegeChecker
+
+	// staticMu serializes static address assignment; staticReserved holds the
+	// addresses handed out, by address, with the machine request ID that has
+	// them. See assignStaticAddresses.
+	staticMu       sync.Mutex
+	staticReserved map[netip.Addr]string
 
 	// sessionMu serializes session checks and re-logins. Steps of several
 	// machines run concurrently and share one vSphere session.
@@ -663,6 +670,89 @@ func (p *Provisioner) cloneFromTemplate(
 	return vm, nil
 }
 
+// createBootConfig builds the config the VM boots with through guestinfo:
+// Omni's join config, the hostname, the trusted CA when the machine class sets
+// one, and the extra documents. It also creates the hostname and CA machine
+// config patches in Omni, so the settings stay once Omni applies its config.
+// Creating a patch again updates it, so this may run more than once.
+func createBootConfig(
+	ctx context.Context,
+	pctx provision.Context[*resources.Machine],
+	data Data,
+	vmName string,
+	extra ...[]byte,
+) ([]byte, error) {
+	version := pctx.GetTalosVersion()
+
+	versionContract, err := config.ParseContractFromVersion(version)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse Talos contract from version. machine=%s version=%s", vmName, version)
+	}
+
+	hostnameConfig, err := stdpatches.WithStaticHostname(versionContract, vmName)
+	if err != nil {
+		return nil, provision.NewRetryErrorf(time.Second*10, "failed to create hostname config patch: %w", err)
+	}
+
+	if err = pctx.CreateConfigPatch(ctx, fmt.Sprintf("000-hostname-%s", vmName), hostnameConfig); err != nil {
+		return nil, provision.NewRetryErrorf(time.Second*10, "failed to create hostname config patch in context: %w", err)
+	}
+
+	// Talos 1.12 and later read multi-document configs, so the documents are
+	// joined as text rather than merged.
+	docs := [][]byte{[]byte(pctx.ConnectionParams.JoinConfig), hostnameConfig}
+
+	if data.CACert != "" {
+		caConfig, caErr := stdpatches.WithTrustedRoots(versionContract, normalizePEMCert(data.CACert))
+		if caErr != nil {
+			return nil, provision.NewRetryErrorf(time.Second*10, "failed to create CA cert config patch: %w", caErr)
+		}
+
+		if err = pctx.CreateConfigPatch(ctx, fmt.Sprintf("000-custom-ca-%s", vmName), caConfig); err != nil {
+			return nil, provision.NewRetryErrorf(time.Second*10, "failed to create CA cert config patch in context: %w", err)
+		}
+
+		docs = append(docs, caConfig)
+	}
+
+	return joinDocuments(append(docs, extra...)...), nil
+}
+
+// joinDocuments joins YAML documents into one multi-document YAML.
+func joinDocuments(docs ...[]byte) []byte {
+	var out bytes.Buffer
+
+	for _, doc := range docs {
+		doc = bytes.TrimPrefix(bytes.TrimSpace(doc), []byte("---\n"))
+		if len(doc) == 0 {
+			continue
+		}
+
+		if out.Len() > 0 {
+			out.WriteString("---\n")
+		}
+
+		out.Write(doc)
+		out.WriteString("\n")
+	}
+
+	return out.Bytes()
+}
+
+// setTalosGuestInfo replaces the config the VM boots with.
+func setTalosGuestInfo(ctx context.Context, vm *object.VirtualMachine, talosConfig []byte) error {
+	task, err := vm.Reconfigure(ctx, types.VirtualMachineConfigSpec{
+		ExtraConfig: []types.BaseOptionValue{
+			&types.OptionValue{Key: extraConfigKeyTalosConfig, Value: base64.StdEncoding.EncodeToString(talosConfig)},
+		},
+	})
+	if err != nil {
+		return err
+	}
+
+	return task.Wait(ctx)
+}
+
 // NewProvisioner creates a new provisioner.
 func NewProvisioner(vsphereClient *govmomi.Client, logger *zap.Logger, userInfo *url.Userinfo) *Provisioner {
 	return &Provisioner{
@@ -731,6 +821,7 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 					zap.Bool("ca_cert_set", data.CACert != ""),
 					zap.Int("additional_nics", len(data.AdditionalNICs)),
 					zap.Int("additional_disks", len(data.AdditionalDisks)),
+					zap.Bool("static_ip", data.StaticIP.enabled()),
 				)
 
 				if err := checkTalosVersion(pctx.GetTalosVersion()); err != nil {
@@ -788,56 +879,12 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 				resourcePoolRef := resourcePool.Reference()
 				datastoreRef := datastore.Reference()
 
-				// Prepare join config and hostname patches
-				// We start first with creating a standard patch for the hostname.
-				// With the standard patch, we'll create a machine-targeted config patch in Omni.
-				// Then, if we're greater than talos v1.11, we'll combine it with the join config
-				// to form a multi-document YAML that we'll pass to the VM via guestinfo.
-				version := pctx.GetTalosVersion()
-
-				versionContract, err := config.ParseContractFromVersion(version)
+				combinedConfig, err := createBootConfig(ctx, pctx, data, vmName)
 				if err != nil {
-					return fmt.Errorf("failed to parse Talos contract from version. machine=%s version=%s", vmName, version)
+					return err
 				}
 
-				hostnameConfig, err := stdpatches.WithStaticHostname(versionContract, vmName)
-				if err != nil {
-					return provision.NewRetryErrorf(time.Second*10, "failed to create hostname config patch: %w", err)
-				}
-
-				err = pctx.CreateConfigPatch(ctx, fmt.Sprintf("000-hostname-%s", vmName), hostnameConfig)
-				if err != nil {
-					return provision.NewRetryErrorf(time.Second*10, "failed to create hostname config patch in context: %w", err)
-				}
-
-				// Combine join config and hostname patch into multi-document YAML
-				// if we support multi-doc. We also just concat strings here, as getting into unmarshalling
-				// and remarshalling the specific patches felt like too much work for this. We may
-				// have to go down that path later if we need to support other patches before joining to a cluster.
-				var combinedConfig bytes.Buffer
-				combinedConfig.WriteString(pctx.ConnectionParams.JoinConfig)
-				combinedConfig.WriteString("---\n")
-				combinedConfig.Write(hostnameConfig)
-
-				// Handle custom CA certs if provided. We'll add these to the extra config, as well as generate a machine-scoped patch for it.
-				if data.CACert != "" {
-					caConfig, caErr := stdpatches.WithTrustedRoots(versionContract, normalizePEMCert(data.CACert))
-					if caErr != nil {
-						return provision.NewRetryErrorf(time.Second*10, "failed to create CA cert config patch: %w", caErr)
-					}
-
-					// Add CA cert to combined config YAML
-					combinedConfig.WriteString("---\n")
-					combinedConfig.Write(caConfig)
-
-					// Generate machine-scoped patch for CA cert
-					err = pctx.CreateConfigPatch(ctx, fmt.Sprintf("000-custom-ca-%s", vmName), caConfig)
-					if err != nil {
-						return provision.NewRetryErrorf(time.Second*10, "failed to create CA cert config patch in context: %w", err)
-					}
-				}
-
-				combinedConfigB64 := base64.StdEncoding.EncodeToString(combinedConfig.Bytes())
+				combinedConfigB64 := base64.StdEncoding.EncodeToString(combinedConfig)
 
 				// Pick up a VM left behind by an earlier attempt of this step rather than
 				// creating a second one under the same name.
@@ -990,6 +1037,81 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 			},
 		),
 		provision.NewStep(
+			"configureTalosNetwork",
+			func(ctx context.Context, logger *zap.Logger, pctx provision.Context[*resources.Machine]) error {
+				var data Data
+				if err := pctx.UnmarshalProviderData(&data); err != nil {
+					return fmt.Errorf("failed to unmarshal provider data: %w", err)
+				}
+
+				if !data.hasTalosNetworkConfig() {
+					return nil
+				}
+
+				if err := data.Validate(); err != nil {
+					return fmt.Errorf("invalid provider data: %w", err)
+				}
+
+				vmName := pctx.State.TypedSpec().Value.VmName
+
+				vm, err := p.resolveProvisionedVM(ctx, pctx.State.TypedSpec().Value, data.Datacenter)
+				if err != nil {
+					return err
+				}
+
+				finder := find.NewFinder(p.vsphereClient.Client, true)
+
+				dc, err := finder.Datacenter(ctx, data.Datacenter)
+				if err != nil {
+					return provision.NewRetryErrorf(time.Second*10, "failed to find datacenter %q: %w", data.Datacenter, err)
+				}
+
+				finder.SetDatacenter(dc)
+
+				addrs, err := p.assignStaticAddresses(ctx, pctx.GetRequestID(), pctx.State.TypedSpec().Value, data, pctx.ListMachines, dc.Reference(), vm.Reference())
+				if err != nil {
+					return provision.NewRetryErrorf(preflightRetryInterval, "VM %q: %w", vmName, err)
+				}
+
+				var macs []string
+
+				if len(addrs) > 0 {
+					if macs, err = nicMACs(ctx, finder, vm, data); err != nil {
+						return provision.NewRetryErrorf(time.Second*10, "VM %q: %w", vmName, err)
+					}
+				}
+
+				networkConfig, err := networkConfigDocuments(data, macs, addrs)
+				if err != nil {
+					return fmt.Errorf("VM %q: %w", vmName, err)
+				}
+
+				fields := []zap.Field{zap.String("name", vmName), zap.Strings("nameservers", data.Nameservers)}
+				for nic, addr := range addrs {
+					fields = append(fields, zap.String(linkName(nic), addr.String()))
+				}
+
+				logger.Info("configuring Talos network", fields...)
+
+				if err = pctx.CreateConfigPatch(ctx, fmt.Sprintf("000-network-%s", vmName), networkConfig); err != nil {
+					return provision.NewRetryErrorf(time.Second*10, "failed to create network config patch: %w", err)
+				}
+
+				// The VM boots with the network settings too, as it may need the
+				// static address to reach Omni at all.
+				bootConfig, err := createBootConfig(ctx, pctx, data, vmName, networkConfig)
+				if err != nil {
+					return err
+				}
+
+				if err = setTalosGuestInfo(ctx, vm, bootConfig); err != nil {
+					return provision.NewRetryErrorf(time.Second*10, "failed to set the boot config of VM %q: %w", vmName, err)
+				}
+
+				return nil
+			},
+		),
+		provision.NewStep(
 			"attachPCIDevices",
 			func(ctx context.Context, logger *zap.Logger, pctx provision.Context[*resources.Machine]) error {
 				// Unmarshal provider-specific configuration
@@ -1080,6 +1202,10 @@ func (p *Provisioner) Deprovision(ctx context.Context, logger *zap.Logger, machi
 	}
 
 	logger.Info("deprovisioning VM", zap.String("name", vmName))
+
+	// The addresses go back to the pools once the machine is gone; until then
+	// its state keeps them in use.
+	defer p.releaseStaticAddresses(vmName)
 
 	state := machine.TypedSpec().Value
 

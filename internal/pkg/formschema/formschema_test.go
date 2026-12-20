@@ -5,6 +5,7 @@
 package formschema_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -166,18 +167,51 @@ func TestBuild(t *testing.T) {
 	}
 
 	// The Omni form shows fields in schema order, which must survive.
-	indexes := func(s string) []int {
-		var out []int
-		for _, key := range []string{`"cpu"`, `"memory"`, `"disk_size"`, `"network"`, `"datastore"`, `"datacenter"`} {
-			out = append(out, strings.Index(s, key))
+	if want, got := propertyOrder(t, base), propertyOrder(t, schema); !slices.Equal(want, got) {
+		t.Errorf("field order changed:\nbase   %q\nfilled %q", want, got)
+	}
+}
+
+// propertyOrder returns the top-level property names of a schema in document
+// order.
+func propertyOrder(t *testing.T, schema string) []string {
+	t.Helper()
+
+	var root struct {
+		Properties json.RawMessage `json:"properties"`
+	}
+
+	if err := json.Unmarshal([]byte(schema), &root); err != nil {
+		t.Fatal(err)
+	}
+
+	dec := json.NewDecoder(bytes.NewReader(root.Properties))
+
+	if _, err := dec.Token(); err != nil { // opening brace
+		t.Fatal(err)
+	}
+
+	var keys []string
+
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			t.Fatal(err)
 		}
 
-		return out
+		keys = append(keys, tok.(string))
+
+		var skip json.RawMessage
+		if err = dec.Decode(&skip); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	if !slices.IsSorted(indexes(base)) || !slices.IsSorted(indexes(schema)) {
-		t.Errorf("field order changed: positions %v in the base, %v filled", indexes(base), indexes(schema))
+	if len(keys) == 0 {
+		t.Fatal("schema has no properties")
 	}
+
+	return keys
 }
 
 func TestBuildLeavesEmptyListsOut(t *testing.T) {
@@ -260,6 +294,14 @@ func TestBuildValidation(t *testing.T) {
 		{"pci id that is not hex", common + "cluster: prod\ndatastore: auto\npci_devices: [{vendor_id: nvidia, device_id: 20b5}]\n", false},
 		{"additional nic and disk", common + "cluster: prod\ndatastore: auto\nadditional_nics: [{network: VLAN10}]\nadditional_disks: [{size: 100}]\n", true},
 		{"additional nic on an unknown network", common + "cluster: prod\ndatastore: auto\nadditional_nics: [{network: VLAN99}]\n", false},
+		{"static IPs and DNS", common + "cluster: prod\ndatastore: auto\n" +
+			"static_ip: {addresses: [\"10.0.10.20-10.0.10.49\", \" 10.0.10.60 \"], prefix: 24, gateway: 10.0.10.1}\n" +
+			"additional_nics: [{network: VLAN10, static_ip: {addresses: [\"fd00::10 - fd00::20\"], prefix: 64}}, {network: VLAN10}]\n" +
+			"nameservers: [10.0.10.2, \"fd00::53\"]\nsearch_domains: [example.com]\n", true},
+		{"empty static IP block", common + "cluster: prod\ndatastore: auto\nstatic_ip: {}\n", true},
+		{"static IP without prefix", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [10.0.10.20]}\n", false},
+		{"static IP range with a prefix length", common + "cluster: prod\ndatastore: auto\nstatic_ip: {addresses: [10.0.10.0/24], prefix: 24}\n", false},
+		{"nameserver by name", common + "cluster: prod\ndatastore: auto\nnameservers: [dns.example.com]\n", false},
 	} {
 		err := validate(tc.data)
 		if (err == nil) != tc.ok {
@@ -466,4 +508,37 @@ func TestBuildFromSimulator(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestSchemaFieldsAreGrouped checks that every field carries a group title, as
+// the Omni form has no sections and shows the title as the field label.
+func TestSchemaFieldsAreGrouped(t *testing.T) {
+	t.Parallel()
+
+	var root struct {
+		Properties map[string]struct {
+			Title string `json:"title"`
+		} `json:"properties"`
+	}
+
+	if err := json.Unmarshal([]byte(baseSchema(t)), &root); err != nil {
+		t.Fatal(err)
+	}
+
+	groups := []string{"Placement", "Image", "Hardware", "Network", "Talos"}
+	last := -1
+
+	for _, key := range propertyOrder(t, baseSchema(t)) {
+		group, label, ok := strings.Cut(root.Properties[key].Title, ": ")
+		at := slices.Index(groups, group)
+
+		switch {
+		case !ok || at < 0 || label == "":
+			t.Errorf("%s: title %q is not \"<group>: <label>\" with a group out of %q", key, root.Properties[key].Title, groups)
+		case at < last:
+			t.Errorf("%s: group %q comes after a later group; keep the fields of a group together", key, group)
+		default:
+			last = at
+		}
+	}
 }
