@@ -13,3 +13,5 @@ vsphere:
   # Optional, for machine classes with image_import: true.
   # imageImport:
   #   contentLibrary: talos-images
+  #   # Delete imported images no machine uses any more (default true).
+  #   deleteUnusedImages: true

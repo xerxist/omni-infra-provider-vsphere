@@ -15,12 +15,13 @@ A cluster on an older Talos version gets no VMs: the provider reports the versio
 ## Features
 
 - **Talos VMs through Omni**: machine classes create, configure and power on Talos VMs, and remove them when Omni releases the machine. Join settings go in through guestinfo, so images need no Omni kernel arguments.
-- **[Three image sources](#prerequisites-to-use)**: clone a VM template, deploy an OVF item from a content library, or [let the provider import the Talos image from the Image Factory](#talos-images-from-the-image-factory) for each Talos version, with VMware Tools, the extensions Omni asks for and `initial_extensions`.
+- **[Three image sources](#prerequisites-to-use)**: clone a VM template, deploy an OVF item from a content library, or [let the provider import the Talos image from the Image Factory](#talos-images-from-the-image-factory) for each Talos version, with VMware Tools, the extensions Omni asks for and `initial_extensions`, and delete images no machine uses any more.
 - **[Placement by resource pool, cluster or host](#placement)**: put a VM into a resource pool or cluster, or pin it to one ESXi host; `datastore: auto` picks the datastore with the most free space that the target hosts can reach.
 - **[Machine class check](#machine-class-check)**: before creating a VM, every name, the placement and the vCenter user's privileges are checked against vCenter, and all problems are reported at once with the values (or privileges) that would work.
   Nothing is created until the machine class matches.
 - **[Dropdowns in the Omni machine class form](#machine-class-form)**: datacenters, clusters, hosts, resource pools, datastores, networks, folders, templates, content libraries, storage policies, tags and PCI devices are offered as lists, refreshed from vCenter every 5 minutes.
 - **[`list` command](#listing-the-vcenter-inventory)**: prints everything a machine class can use, from datacenters to passthrough PCI devices.
+- **[Extra network adapters and disks](#additional-network-adapters-and-disks)**: `additional_nics` and `additional_disks` add NICs on other networks and empty data disks, which are deleted with the VM.
 - **[VM settings](#other-options)**: CPU, memory, disk size, [boot firmware](#boot-firmware), storage policy, VM folder with optional per-cluster subfolders, vCenter tags, a custom CA certificate and [vSphere advanced parameters](#pci-passthrough-and-advanced-parameters).
 - **[PCI passthrough](#pci-passthrough-and-advanced-parameters)**: pass through GPUs and other devices by hardware label, device name (`A100`), vendor and device ID, or PCI address.
 - **[VM tracking by vCenter ID](#vm-tracking)**: each machine remembers its VM's vCenter ID, so deprovisioning never deletes a different VM that happens to have the same name.
@@ -42,6 +43,8 @@ vsphere:
   # optional, for machine classes with image_import: true
   imageImport:
     contentLibrary: talos-images
+    # delete imported images no machine uses any more (default true)
+    deleteUnusedImages: true
 ```
 
 Set the vCenter password in one of two ways (not both):
@@ -196,6 +199,8 @@ The `providerdata` block of the machine class accepts the following fields:
 | `tags` | no | List of vCenter tags to attach to the VM; each entry is a tag name, or `category/name` when the tag name is not unique across categories |
 | `pci_devices` | no | List of physical PCI devices to pass through to the VM; each entry selects a device by `label`, `name`, `vendor_id` and `device_id`, or `address`. An entry may repeat to ask for several such devices |
 | `extra_config` | no | List of vSphere Advanced Parameters to set on the VM; each entry is a `key` and a `value` |
+| `additional_nics` | no | Network adapters to add after the first one; each entry is a `network`. See [Additional network adapters and disks](#additional-network-adapters-and-disks) |
+| `additional_disks` | no | Empty disks to add after the boot disk; each entry is a `size` in GiB. Deleted with the VM |
 
 ### Machine class check
 
@@ -212,8 +217,8 @@ machine class does not match vCenter: datastore "ssd-01" not found; available: n
 - The placement fields must agree: a `host` must belong to the cluster or standalone host of the resource pool, and a `resource_pool` must belong to `cluster` when both are set.
 - The cluster or standalone host behind the resource pool must have at least one usable host: connected, powered on and not in maintenance mode.
   With `host` set, only that host counts.
-- The datastore and network must be reachable from at least one usable host there, and every PCI device (by label, name, ID or address) must be offered by one of them.
-- A datastore with less free space than `disk_size` is only logged as a warning, since thin provisioning may still fit the disk.
+- The datastore and networks (including those of `additional_nics`) must be reachable from at least one usable host there, and every PCI device (by label, name, ID or address) must be offered by one of them.
+- A datastore with less free space than `disk_size` plus `additional_disks` is only logged as a warning, since thin provisioning may still fit the disks.
 - The provider's vCenter user must hold the privileges it needs to build the VM, on the objects it uses:
 
   | Object | Privileges |
@@ -222,8 +227,8 @@ machine class does not match vCenter: datastore "ssd-01" not found; available: n
   | Resource pool | Resource → Assign virtual machine to resource pool; vApp → Import for content library and `image_import` |
   | Template | Virtual machine → Provisioning → Deploy template, or Clone virtual machine when the source is a plain VM |
   | Datastore | Datastore → Allocate space |
-  | Network | Network → Assign network |
-  | VM folder or resource pool | Virtual machine → Change Configuration → Change CPU count, Change Memory, Advanced configuration; Interaction → Power on, Power off; Edit inventory → Remove. Depending on the machine class also Extend virtual disk (`disk_size`), Modify device settings (`network` with a template), Change Settings (`firmware`), Add or remove device and Change resource (`pci_devices`), and vSphere Tagging → Assign or Unassign vSphere Tag (`tags`) |
+  | Network, and each network of `additional_nics` | Network → Assign network |
+  | VM folder or resource pool | Virtual machine → Change Configuration → Change CPU count, Change Memory, Advanced configuration; Interaction → Power on, Power off; Edit inventory → Remove. Depending on the machine class also Extend virtual disk (`disk_size`), Modify device settings (`network` with a template), Change Settings (`firmware`), Add or remove device (`pci_devices`, `additional_nics`), Change resource (`pci_devices`), Add new disk (`additional_disks`), and vSphere Tagging → Assign or Unassign vSphere Tag (`tags`) |
 
   A new VM inherits permissions from both its folder and its resource pool, so the VM privileges may be granted on either.
   The problem names each missing privilege as the vSphere Client shows it, with its ID, for example `Datastore > Allocate space (Datastore.AllocateSpace)`.
@@ -296,7 +301,8 @@ The join settings are not part of the image; the provider passes them through gu
 
 The provider imports each image once, as an OVF item named `talos-<version>-<image ID>-amd64` in the content library set under `imageImport.contentLibrary` in the provider config.
 Later machines with the same Talos version and extensions reuse that item; the first one waits while vCenter imports the image, which takes a few minutes.
-The provider never deletes these items: remove old ones by hand, for example after a Talos upgrade.
+
+Imported images that no machine uses any more are deleted automatically, see [Cleaning up imported images](#cleaning-up-imported-images).
 
 Before you use it:
 
@@ -304,15 +310,57 @@ Before you use it:
 - Give the vCenter user its content library privileges as a **global permission** (Administration → Access Control → Global Permissions) with **Propagate to children** on.
   Content libraries sit directly under the global root, so permissions set on the vCenter or a datacenter do not reach them ([Content Library Privileges](https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/8-0/vsphere-security/defined-privileges/content-library-privileges.html)).
   Without it, the provider cannot create the library item and keeps retrying.
-  A custom role with Content Library → Add library item, Update files, Update library item and Download files is enough; the built-in "Content library administrator (sample)" role also works, but can create and delete libraries as well.
+  A custom role with Content Library → Add library item, Update files, Update library item, Download files and Delete library item (for the cleanup) is enough; the built-in "Content library administrator (sample)" role also works, but can create and delete libraries as well.
   The same global permission is needed for machine classes that use `content_library` and `library_item`.
 - vCenter downloads the image itself, so it needs outbound HTTPS access to the Image Factory, for the public one `factory.talos.dev` and `assets.factory.talos.dev`.
 - The provider checks the download URL first, verifying the server's certificate against its trusted CAs, and hands vCenter that certificate to accept. It follows one redirect, to the same host or its `assets.` subdomain. A private factory with its own CA works when that CA is mounted into `/etc/provider/certs/`.
 - VMware Tools (`siderolabs/vmtoolsd-guest-agent`) are always part of the image, so vCenter sees the VM's IP addresses and can shut it down cleanly, as with a hand-made template; there is no need to list them.
 - The Image Factory's VMware image boots BIOS; set `firmware: efi` for UEFI, see [Boot firmware](#boot-firmware).
 
+#### Cleaning up imported images
+
+Every hour (the first time 10 minutes after the provider starts) the provider deletes the items of the image library that it imported and that no machine of this provider uses.
+A machine uses the item it was created from; the provider records its Talos version and image ID when the VM is created.
+To stay on the safe side, an item is kept when:
+
+- it was created less than a day ago, or a machine got it from the provider in the last 6 hours;
+- it is still being imported;
+- the provider did not create it: only items named `talos-<version>-<image ID>-amd64` with the provider's note in their description are ever deleted, so templates and other items you keep in the same library are left alone;
+- the provider cannot list its machines from Omni; then nothing is deleted.
+
+A machine upgraded to a newer Talos version in Omni keeps the item it was created from, so the old item stays until the machine is replaced.
+A deleted image is imported again when a new machine needs it, which takes a few minutes.
+Machines created by a release before v1.2.0 have no image recorded, so the images they came from may be deleted; that only means a re-import when such a cluster scales up.
+Do not let two provider instances share one image library, as each only knows its own machines.
+
+The vCenter user needs Content Library → Delete library item (in the same global permission); without it the provider logs a warning and keeps the item.
+Set `deleteUnusedImages: false` under `imageImport` to keep every imported image.
+
 `initial_extensions` take official extension names without a version (`siderolabs/<name>`); the Image Factory picks the version that matches the Talos release.
 They apply when a machine is created. Changing them does not touch existing machines; change extensions of running machines in Omni, which upgrades them to a new image.
+
+### Additional network adapters and disks
+
+```yaml
+      network: "VM Network"
+      additional_nics:
+        - network: "storage-vlan"
+        - network: "backup-vlan"
+      additional_disks:
+        - size: 100 # GiB
+        - size: 500
+```
+
+`additional_nics` adds a VMXNET3 adapter for each entry after the first adapter (the one `network` sets), up to 9; the same network may be listed more than once.
+Talos runs DHCP on every physical link until any link is configured explicitly in the machine config, so a network without DHCP needs a static configuration through an Omni config patch ([Talos DHCP](https://docs.siderolabs.com/talos/v1.12/networking/configuration/dynamic)).
+
+`additional_disks` adds empty, thin-provisioned disks after the boot disk, up to 14, on the boot disk's datastore and controller, with `storage_policy` when it is set.
+They are deleted with the VM, so do not keep data on them that must outlive the machine.
+Talos leaves them alone until a volume is configured for them, for example with a `UserVolumeConfig` or a storage system such as Longhorn or Rook.
+
+Both are added while the VM is still powered off, in a step of their own; a step that is retried does not add anything twice.
+The template or OVF should have one network adapter and one disk, as the provider counts the adapters and disks after the first as the additional ones.
+Changing these lists later only affects new machines.
 
 ### Boot firmware
 

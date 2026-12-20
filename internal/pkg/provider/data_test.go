@@ -5,6 +5,7 @@
 package provider_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/vmware/govmomi/vim25/types"
@@ -50,6 +51,19 @@ func TestDataValidate(t *testing.T) {
 			provider.Data{Template: "tmpl", PCIDevices: []provider.PCIDevice{{Label: "gpu"}, {}}},
 			true,
 		},
+		{
+			"additional nics and disks",
+			provider.Data{
+				Template:        "tmpl",
+				AdditionalNICs:  []provider.AdditionalNIC{{Network: "VLAN20"}, {Network: "VLAN20"}},
+				AdditionalDisks: []provider.AdditionalDisk{{Size: 100}, {Size: 1}},
+			},
+			false,
+		},
+		{"additional nic without network", provider.Data{Template: "tmpl", AdditionalNICs: []provider.AdditionalNIC{{Network: " "}}}, true},
+		{"too many additional nics", provider.Data{Template: "tmpl", AdditionalNICs: make([]provider.AdditionalNIC, 10)}, true},
+		{"additional disk without size", provider.Data{Template: "tmpl", AdditionalDisks: []provider.AdditionalDisk{{}}}, true},
+		{"too many additional disks", provider.Data{Template: "tmpl", AdditionalDisks: slices.Repeat([]provider.AdditionalDisk{{Size: 1}}, 15)}, true},
 		{"firmware efi", provider.Data{Template: "tmpl", Firmware: "efi"}, false},
 		{"firmware bios", provider.Data{Template: "tmpl", Firmware: "bios"}, false},
 		{"firmware uefi alias", provider.Data{Template: "tmpl", Firmware: "UEFI"}, false},

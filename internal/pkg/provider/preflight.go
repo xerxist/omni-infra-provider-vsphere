@@ -154,6 +154,19 @@ func (p *Provisioner) preflight(ctx context.Context, data Data, logger *zap.Logg
 		}
 	}
 
+	var extraNetworks []namedNetwork
+
+	for i, nic := range data.AdditionalNICs {
+		extra, lookupErr := finder.Network(ctx, nic.Network)
+		if lookupErr != nil {
+			problems = append(problems, fmt.Sprintf("additional_nics[%d]: %s", i, lookupProblem("network", nic.Network, lookupErr, suggest.networks)))
+
+			continue
+		}
+
+		extraNetworks = append(extraNetworks, namedNetwork{name: nic.Network, ref: extra})
+	}
+
 	var template *object.VirtualMachine
 
 	if data.Template != "" {
@@ -182,7 +195,10 @@ func (p *Provisioner) preflight(ctx context.Context, data Data, logger *zap.Logg
 	}
 
 	if result.resourcePool != nil {
-		target := reachabilityTarget{pool: result.resourcePool, cluster: cluster, host: result.host, datastore: result.datastore, network: network}
+		target := reachabilityTarget{
+			pool: result.resourcePool, cluster: cluster, host: result.host,
+			datastore: result.datastore, network: network, extraNetworks: extraNetworks,
+		}
 
 		reachProblems, picked := p.checkReachability(ctx, target, data, suggest, logger)
 		problems = append(problems, reachProblems...)
@@ -195,11 +211,12 @@ func (p *Provisioner) preflight(ctx context.Context, data Data, logger *zap.Logg
 	// Privileges are only worth checking once every object resolved.
 	if len(problems) == 0 {
 		problems = p.checkPrivileges(ctx, privilegeTarget{
-			folder:       result.folder,
-			resourcePool: result.resourcePool,
-			datastore:    result.datastore,
-			network:      network,
-			template:     template,
+			folder:        result.folder,
+			resourcePool:  result.resourcePool,
+			datastore:     result.datastore,
+			network:       network,
+			extraNetworks: extraNetworks,
+			template:      template,
 		}, data, logger)
 	}
 
@@ -262,11 +279,19 @@ func (p *Provisioner) checkREST(ctx context.Context, data Data, suggest *suggest
 // pool, and the cluster, host, datastore and network when the machine class
 // names them.
 type reachabilityTarget struct {
-	pool      *object.ResourcePool
-	cluster   *object.ClusterComputeResource
-	host      *object.HostSystem
-	datastore *object.Datastore
-	network   object.NetworkReference
+	pool          *object.ResourcePool
+	cluster       *object.ClusterComputeResource
+	host          *object.HostSystem
+	datastore     *object.Datastore
+	network       object.NetworkReference
+	extraNetworks []namedNetwork
+}
+
+// namedNetwork is a network of additional_nics with the name the machine class
+// gave it.
+type namedNetwork struct {
+	name string
+	ref  object.NetworkReference
 }
 
 // checkReachability checks that the resource pool's cluster or standalone host
@@ -384,23 +409,32 @@ func (p *Provisioner) checkReachability(
 			switch {
 			case !dsMo.Summary.Accessible:
 				problems = append(problems, fmt.Sprintf("datastore %q is not accessible", data.Datastore))
-			case data.DiskSize > 0 && dsMo.Summary.FreeSpace < int64(data.DiskSize*GiB):
-				// Thin provisioning may still fit the disk, so this only warns.
-				logger.Warn("datastore has less free space than the requested disk size",
+			case totalDiskGiB(data) > 0 && dsMo.Summary.FreeSpace < int64(totalDiskGiB(data)*GiB):
+				// Thin provisioning may still fit the disks, so this only warns.
+				logger.Warn("datastore has less free space than the requested disk sizes",
 					zap.String("datastore", data.Datastore),
 					zap.Int64("free_gib", dsMo.Summary.FreeSpace/int64(GiB)),
-					zap.Uint64("disk_size_gib", data.DiskSize))
+					zap.Uint64("disk_size_gib", totalDiskGiB(data)))
 			}
 		}
 	}
 
-	if target.network != nil && !networks[target.network.Reference()] {
+	connectedNames := func() string {
 		// Hosts are also connected to distributed uplink port groups, which cannot
 		// hold a VM; the inventory leaves those out.
-		connected := onlyListed(p.entityNames(ctx, networks), suggest.networks())
+		return formatList(onlyListed(p.entityNames(ctx, networks), suggest.networks()))
+	}
 
+	for i, extra := range target.extraNetworks {
+		if !networks[extra.ref.Reference()] {
+			problems = append(problems, fmt.Sprintf("additional_nics[%d]: network %q is not connected to any usable host of %s; connected there: %s",
+				i, extra.name, where, connectedNames()))
+		}
+	}
+
+	if target.network != nil && !networks[target.network.Reference()] {
 		problems = append(problems, fmt.Sprintf("network %q is not connected to any usable host of %s; connected there: %s",
-			data.Network, where, formatList(connected)))
+			data.Network, where, connectedNames()))
 	}
 
 	if len(data.PCIDevices) > 0 {
@@ -408,6 +442,17 @@ func (p *Provisioner) checkReachability(
 	}
 
 	return problems, picked
+}
+
+// totalDiskGiB is the boot disk size plus the additional disks, in GiB.
+func totalDiskGiB(data Data) uint64 {
+	total := data.DiskSize
+
+	for _, disk := range data.AdditionalDisks {
+		total += disk.Size
+	}
+
+	return total
 }
 
 // pickDatastore returns the accessible datastore with the most free space among

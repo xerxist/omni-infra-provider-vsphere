@@ -31,6 +31,12 @@ spec:
       # image_import: true
       # initial_extensions:
       #   - siderolabs/iscsi-tools
+      # optional: more network adapters after the first one, and empty data
+      # disks (GiB) that are deleted with the VM
+      # additional_nics:
+      #   - network: "storage-vlan"
+      # additional_disks:
+      #   - size: 100
       # storage_policy is optional. Name of a vSphere Storage Policy (SPBM) to
       # apply to the VM home and its disks. When omitted, the datastore default
       # policy is used. Useful e.g. to give control plane (etcd) disks a higher

@@ -122,9 +122,14 @@ type Data struct {
 	// device forces a full memory reservation, which vSphere requires for
 	// passthrough. See issue #48.
 	PCIDevices []PCIDevice `yaml:"pci_devices,omitempty"`
-	DiskSize   uint64      `yaml:"disk_size"` // GiB
-	CPU        uint        `yaml:"cpu"`
-	Memory     uint        `yaml:"memory"` // MiB
+	// AdditionalNICs adds network adapters after the first one, which uses Network.
+	AdditionalNICs []AdditionalNIC `yaml:"additional_nics,omitempty"`
+	// AdditionalDisks adds empty, thin-provisioned disks after the boot disk. They
+	// are deleted with the VM.
+	AdditionalDisks []AdditionalDisk `yaml:"additional_disks,omitempty"`
+	DiskSize        uint64           `yaml:"disk_size"` // GiB
+	CPU             uint             `yaml:"cpu"`
+	Memory          uint             `yaml:"memory"` // MiB
 	// ClusterFolder, when true, places the VM in a subfolder (under Folder, or the
 	// datacenter VM folder) named after the cluster. The name is best-effort: it is
 	// derived from the Omni machine request set ID by stripping the default
@@ -132,6 +137,26 @@ type Data struct {
 	// get a folder named after the full machine set ID. Missing folders are created.
 	ClusterFolder bool `yaml:"cluster_folder"`
 }
+
+// AdditionalNIC is a network adapter added after the first one.
+type AdditionalNIC struct {
+	// Network is the network name, resolved like Data.Network.
+	Network string `yaml:"network"`
+}
+
+// AdditionalDisk is an empty disk added after the boot disk.
+type AdditionalDisk struct {
+	// Size is the disk size in GiB.
+	Size uint64 `yaml:"size"`
+}
+
+const (
+	// maxAdditionalNICs keeps a VM within vSphere's 10 network adapters.
+	maxAdditionalNICs = 9
+	// maxAdditionalDisks keeps the disks on the boot disk's SCSI controller,
+	// which has 15 slots.
+	maxAdditionalDisks = 14
+)
 
 // Validate checks that the provider data selects exactly one VM source: an
 // inventory Template, a Content Library item (ContentLibrary + LibraryItem), or
@@ -212,6 +237,26 @@ func (d Data) Validate() error {
 		}
 
 		addresses[address] = struct{}{}
+	}
+
+	if len(d.AdditionalNICs) > maxAdditionalNICs {
+		return fmt.Errorf("additional_nics: at most %d, as a VM has at most 10 network adapters", maxAdditionalNICs)
+	}
+
+	for i, nic := range d.AdditionalNICs {
+		if strings.TrimSpace(nic.Network) == "" {
+			return fmt.Errorf("additional_nics[%d]: network is empty", i)
+		}
+	}
+
+	if len(d.AdditionalDisks) > maxAdditionalDisks {
+		return fmt.Errorf("additional_disks: at most %d", maxAdditionalDisks)
+	}
+
+	for i, disk := range d.AdditionalDisks {
+		if disk.Size == 0 {
+			return fmt.Errorf("additional_disks[%d]: size must be at least 1 (GiB)", i)
+		}
 	}
 
 	// VMX keys are case-insensitive ("disk.EnableUUID" is the usual spelling), so

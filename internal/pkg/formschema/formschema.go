@@ -154,6 +154,7 @@ func fields(snap *inventory.Snapshot) []field {
 		{[]string{"resource_pool"}, withUniqueBaseNames(pools)},
 		{[]string{"datastore"}, datastores},
 		{[]string{"network"}, networks},
+		{[]string{"additional_nics", "items", "network"}, networks},
 		{[]string{"folder"}, withUniqueBaseNames(folders)},
 		{[]string{"template"}, templates},
 		{[]string{"content_library"}, libraries},

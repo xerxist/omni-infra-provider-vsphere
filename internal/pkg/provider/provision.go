@@ -55,6 +55,8 @@ type Provisioner struct {
 	// library item ID.
 	imageMu sync.Mutex
 	imports map[string]importedSession
+	// imageLastUsed is when a machine last got each image item, by name.
+	imageLastUsed map[string]time.Time
 	// imageClient probes download URLs; nil uses the default. Tests set it to
 	// trust their server.
 	imageClient *http.Client
@@ -668,6 +670,7 @@ func NewProvisioner(vsphereClient *govmomi.Client, logger *zap.Logger, userInfo 
 		logger:        logger,
 		userInfo:      userInfo,
 		imports:       map[string]importedSession{},
+		imageLastUsed: map[string]time.Time{},
 	}
 }
 
@@ -726,6 +729,8 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 					zap.Bool("cluster_folder", data.ClusterFolder),
 					zap.Bool("image_import", data.ImageImport),
 					zap.Bool("ca_cert_set", data.CACert != ""),
+					zap.Int("additional_nics", len(data.AdditionalNICs)),
+					zap.Int("additional_disks", len(data.AdditionalDisks)),
 				)
 
 				if err := checkTalosVersion(pctx.GetTalosVersion()); err != nil {
@@ -847,10 +852,14 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 				case data.ImageImport:
 					// Image Factory path: import the image into the image library
 					// once, then deploy it like any library item.
-					item, importErr := p.ensureImportedImage(ctx, pctx.GetTalosVersion(), machineImage(pctx, data, logger), logger)
+					item, schematicID, importErr := p.ensureImportedImage(ctx, pctx.GetTalosVersion(), machineImage(pctx, data, logger), logger)
 					if importErr != nil {
 						return importErr
 					}
+
+					// The image cleanup keeps every item a machine records here.
+					pctx.State.TypedSpec().Value.TalosVersion = pctx.GetTalosVersion()
+					pctx.State.TypedSpec().Value.SchematicId = schematicID
 
 					data.ContentLibrary, data.LibraryItem = p.imageLibrary, item
 
@@ -936,6 +945,45 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 
 				if err := p.attachTags(ctx, vm.Reference(), data.Tags); err != nil {
 					return provision.NewRetryErrorf(time.Second*10, "failed to attach tags to VM %q: %w", vmName, err)
+				}
+
+				return nil
+			},
+		),
+		provision.NewStep(
+			"attachNICsAndDisks",
+			func(ctx context.Context, logger *zap.Logger, pctx provision.Context[*resources.Machine]) error {
+				var data Data
+				if err := pctx.UnmarshalProviderData(&data); err != nil {
+					return fmt.Errorf("failed to unmarshal provider data: %w", err)
+				}
+
+				if len(data.AdditionalNICs) == 0 && len(data.AdditionalDisks) == 0 {
+					return nil
+				}
+
+				vmName := pctx.State.TypedSpec().Value.VmName
+
+				vm, err := p.resolveProvisionedVM(ctx, pctx.State.TypedSpec().Value, data.Datacenter)
+				if err != nil {
+					return err
+				}
+
+				finder := find.NewFinder(p.vsphereClient.Client, true)
+
+				dc, err := finder.Datacenter(ctx, data.Datacenter)
+				if err != nil {
+					return provision.NewRetryErrorf(time.Second*10, "failed to find datacenter %q: %w", data.Datacenter, err)
+				}
+
+				finder.SetDatacenter(dc)
+
+				if err = attachAdditionalNICs(ctx, finder, vm, data, logger); err != nil {
+					return provision.NewRetryErrorf(time.Second*10, "VM %q: %w", vmName, err)
+				}
+
+				if err = p.attachAdditionalDisks(ctx, vm, data, logger); err != nil {
+					return provision.NewRetryErrorf(time.Second*10, "VM %q: %w", vmName, err)
 				}
 
 				return nil

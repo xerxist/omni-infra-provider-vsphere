@@ -108,24 +108,25 @@ func imageItemName(talosVersion, schematicID string) string {
 }
 
 // ensureImportedImage returns the name of the library item that holds the
-// machine's Talos image in the image library, importing it first when needed.
+// machine's Talos image in the image library, importing it first when needed,
+// and the image's schematic ID.
 //
 // An import takes minutes, so this does not wait: it starts the import and
-// returns a retry error, and a later call sees it finished. Items are never
-// deleted, so a finished item is reused by every machine with the same Talos
-// version and image.
-func (p *Provisioner) ensureImportedImage(ctx context.Context, talosVersion string, media mediaFunc, logger *zap.Logger) (string, error) {
+// returns a retry error, and a later call sees it finished. A finished item is
+// reused by every machine with the same Talos version and image, until the
+// image cleanup deletes it once no machine uses it (see cleanupImages).
+func (p *Provisioner) ensureImportedImage(ctx context.Context, talosVersion string, media mediaFunc, logger *zap.Logger) (string, string, error) {
 	if p.imageLibrary == "" {
-		return "", errors.New("image_import is set, but the provider config has no vsphere.imageImport.contentLibrary")
+		return "", "", errors.New("image_import is set, but the provider config has no vsphere.imageImport.contentLibrary")
 	}
 
 	image, err := media(ctx)
 	if err != nil {
-		return "", provision.NewRetryErrorf(imageImportRetryInterval, "failed to get the Talos image from the Image Factory: %w", err)
+		return "", "", provision.NewRetryErrorf(imageImportRetryInterval, "failed to get the Talos image from the Image Factory: %w", err)
 	}
 
 	if image.SchematicID == "" {
-		return "", provision.NewRetryErrorf(imageImportRetryInterval, "the Image Factory returned no image ID")
+		return "", "", provision.NewRetryErrorf(imageImportRetryInterval, "the Image Factory returned no image ID")
 	}
 
 	name := imageItemName(talosVersion, image.SchematicID)
@@ -136,7 +137,7 @@ func (p *Provisioner) ensureImportedImage(ctx context.Context, talosVersion stri
 
 	rc := rest.NewClient(p.vsphereClient.Client)
 	if err = rc.Login(ctx, p.userInfo); err != nil {
-		return "", provision.NewRetryErrorf(imageImportRetryInterval, "failed to log in to the vAPI REST endpoint: %w", err)
+		return "", "", provision.NewRetryErrorf(imageImportRetryInterval, "failed to log in to the vAPI REST endpoint: %w", err)
 	}
 
 	defer logoutREST(ctx, rc, logger)
@@ -145,36 +146,40 @@ func (p *Provisioner) ensureImportedImage(ctx context.Context, talosVersion stri
 
 	lib, err := manager.GetLibraryByName(ctx, p.imageLibrary)
 	if err != nil {
-		return "", provision.NewRetryErrorf(imageImportRetryInterval, "failed to find the image library %q: %w", p.imageLibrary, err)
+		return "", "", provision.NewRetryErrorf(imageImportRetryInterval, "failed to find the image library %q: %w", p.imageLibrary, err)
 	}
 
 	itemID, err := p.imageItem(ctx, manager, lib.ID, name, talosVersion, image.SchematicID)
 	if err != nil {
-		return "", provision.NewRetryErrorf(imageImportRetryInterval, "%w", err)
+		return "", "", provision.NewRetryErrorf(imageImportRetryInterval, "%w", err)
 	}
 
 	ready, lastFailure, err := p.importState(ctx, manager, itemID, name)
 	if err != nil {
-		return "", provision.NewRetryErrorf(imageImportRetryInterval, "%w", err)
+		return "", "", provision.NewRetryErrorf(imageImportRetryInterval, "%w", err)
 	}
 
 	if ready {
-		return name, nil
+		// Recorded under imageMu, so the cleanup never deletes an item that a
+		// machine is about to deploy.
+		p.imageLastUsed[name] = time.Now()
+
+		return name, image.SchematicID, nil
 	}
 
 	if lastFailure == "" && p.imports[itemID].sessionID != "" {
-		return "", provision.NewRetryErrorf(imageImportRetryInterval,
+		return "", "", provision.NewRetryErrorf(imageImportRetryInterval,
 			"Talos image %q is being imported into content library %q", name, p.imageLibrary)
 	}
 
 	source, err := p.resolveImageSource(ctx, image)
 	if err != nil {
-		return "", provision.NewRetryErrorf(imageImportRetryInterval, "Talos image %q: %w", name, err)
+		return "", "", provision.NewRetryErrorf(imageImportRetryInterval, "Talos image %q: %w", name, err)
 	}
 
 	sessionID, err := startImport(ctx, manager, itemID, source)
 	if err != nil {
-		return "", provision.NewRetryErrorf(imageImportRetryInterval,
+		return "", "", provision.NewRetryErrorf(imageImportRetryInterval,
 			"failed to start importing Talos image %q into content library %q: %w", name, p.imageLibrary, err)
 	}
 
@@ -189,7 +194,7 @@ func (p *Provisioner) ensureImportedImage(ctx context.Context, talosVersion stri
 		zap.String("previous_failure", lastFailure),
 	)
 
-	return "", provision.NewRetryErrorf(imageImportRetryInterval,
+	return "", "", provision.NewRetryErrorf(imageImportRetryInterval,
 		"started importing Talos image %q into content library %q", name, p.imageLibrary)
 }
 
@@ -209,8 +214,9 @@ func (p *Provisioner) imageItem(ctx context.Context, manager *library.Manager, l
 		return "", fmt.Errorf("content library %q has %d items named %q; remove the extra ones", p.imageLibrary, len(ids), name)
 	}
 
-	description := fmt.Sprintf("Talos %s from the Image Factory, schematic %s; imported by the Omni vSphere infrastructure provider",
-		talosVersion, schematicID)
+	// The cleanup only ever deletes items whose description has the marker.
+	description := fmt.Sprintf("Talos %s from the Image Factory, schematic %s; %s",
+		talosVersion, schematicID, imageItemMarker)
 
 	id, err := manager.CreateLibraryItem(ctx, library.Item{
 		LibraryID:   libraryID,

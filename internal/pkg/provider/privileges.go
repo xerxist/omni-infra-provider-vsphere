@@ -45,6 +45,7 @@ var privilegeLabels = map[string]string{
 	"Network.Assign":                              "Network > Assign network",
 	"Resource.AssignVMToPool":                     "Resource > Assign virtual machine to resource pool",
 	"VApp.Import":                                 "vApp > Import",
+	"VirtualMachine.Config.AddNewDisk":            "Virtual machine > Change Configuration > Add new disk",
 	"VirtualMachine.Config.AddRemoveDevice":       "Virtual machine > Change Configuration > Add or remove device",
 	"VirtualMachine.Config.AdvancedConfig":        "Virtual machine > Change Configuration > Advanced configuration",
 	"VirtualMachine.Config.CPUCount":              "Virtual machine > Change Configuration > Change CPU count",
@@ -72,11 +73,12 @@ func describePrivilege(id string) string {
 
 // privilegeTarget is what checkPrivileges checks: the objects preflight resolved.
 type privilegeTarget struct {
-	folder       *object.Folder
-	resourcePool *object.ResourcePool
-	datastore    *object.Datastore
-	network      object.NetworkReference
-	template     *object.VirtualMachine
+	folder        *object.Folder
+	resourcePool  *object.ResourcePool
+	datastore     *object.Datastore
+	network       object.NetworkReference
+	extraNetworks []namedNetwork
+	template      *object.VirtualMachine
 }
 
 // privilegeNeeds lists what the provider's session must hold to create, set up,
@@ -145,6 +147,14 @@ func privilegeNeeds(ctx context.Context, collector *property.Collector, target p
 		})
 	}
 
+	for _, extra := range target.extraNetworks {
+		needs = append(needs, privilegeNeed{
+			where:      []string{fmt.Sprintf("network %q", extra.name)},
+			on:         []types.ManagedObjectReference{extra.ref.Reference()},
+			privileges: []string{"Network.Assign"},
+		})
+	}
+
 	vmPrivileges := []string{
 		"VirtualMachine.Config.CPUCount",
 		"VirtualMachine.Config.Memory",
@@ -167,9 +177,18 @@ func privilegeNeeds(ctx context.Context, collector *property.Collector, target p
 		vmPrivileges = append(vmPrivileges, "VirtualMachine.Config.Settings")
 	}
 
+	if len(data.PCIDevices) > 0 || len(data.AdditionalNICs) > 0 {
+		// Adding a NIC or passthrough device is a device change.
+		vmPrivileges = append(vmPrivileges, "VirtualMachine.Config.AddRemoveDevice")
+	}
+
 	if len(data.PCIDevices) > 0 {
-		// Passthrough adds devices and reserves all guest memory.
-		vmPrivileges = append(vmPrivileges, "VirtualMachine.Config.AddRemoveDevice", "VirtualMachine.Config.Resource")
+		// Passthrough reserves all guest memory.
+		vmPrivileges = append(vmPrivileges, "VirtualMachine.Config.Resource")
+	}
+
+	if len(data.AdditionalDisks) > 0 {
+		vmPrivileges = append(vmPrivileges, "VirtualMachine.Config.AddNewDisk")
 	}
 
 	if len(data.Tags) > 0 {

@@ -36,8 +36,17 @@ type VSphereConfig struct {
 // ImageImportConfig says where imported Talos images go.
 type ImageImportConfig struct {
 	// ContentLibrary is an existing content library. The provider adds one item
-	// per Talos version and image, and never deletes them.
+	// per Talos version and image.
 	ContentLibrary string `yaml:"contentLibrary"`
+	// DeleteUnusedImages, when not false, lets the provider delete the items it
+	// imported once no machine of this provider uses them. Default true.
+	DeleteUnusedImages *bool `yaml:"deleteUnusedImages,omitempty"`
+}
+
+// DeletesUnusedImages reports whether unused imported images are deleted; it
+// is true unless deleteUnusedImages is set to false.
+func (c *ImageImportConfig) DeletesUnusedImages() bool {
+	return c.DeleteUnusedImages == nil || *c.DeleteUnusedImages
 }
 
 // Validate checks if the configuration is valid.

@@ -134,6 +134,38 @@
         }
       }
     },
+    "additional_nics": {
+      "type": "array",
+      "maxItems": 9,
+      "description": "Network adapters to add after the first one (which uses network); Talos runs DHCP on them unless configured otherwise",
+      "items": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "type": "string",
+            "minLength": 1,
+            "description": "network name"
+          }
+        },
+        "required": ["network"]
+      }
+    },
+    "additional_disks": {
+      "type": "array",
+      "maxItems": 14,
+      "description": "Empty disks to add after the boot disk, thin-provisioned on the VM's datastore; deleted with the VM",
+      "items": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "disk size in GiB"
+          }
+        },
+        "required": ["size"]
+      }
+    },
     "extra_config": {
       "type": "array",
       "description": "vSphere Advanced Parameters to set on the VM",

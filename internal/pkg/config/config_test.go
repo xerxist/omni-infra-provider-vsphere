@@ -92,3 +92,24 @@ func TestLoadPassword(t *testing.T) {
 		t.Error("missing password file accepted")
 	}
 }
+
+func TestDeletesUnusedImages(t *testing.T) {
+	no, yes := false, true
+
+	for _, tc := range []struct {
+		name    string
+		setting *bool
+		want    bool
+	}{
+		{"default", nil, true},
+		{"on", &yes, true},
+		{"off", &no, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := config.ImageImportConfig{ContentLibrary: "talos", DeleteUnusedImages: tc.setting}
+			if got := c.DeletesUnusedImages(); got != tc.want {
+				t.Errorf("DeletesUnusedImages() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

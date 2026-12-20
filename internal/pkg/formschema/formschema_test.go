@@ -142,6 +142,7 @@ func TestBuild(t *testing.T) {
 		}},
 		{"datastore", []string{"auto", "ssd-1", "ssd-2"}},
 		{"network", []string{"VLAN10"}},
+		{"additional_nics.items.network", []string{"VLAN10"}},
 		{"folder", []string{"/DC0/vm", "/DC0/vm/talos", "talos", "vm"}},
 		{"template", []string{"talos-1.12"}},
 		{"content_library", []string{"talos"}},
@@ -257,6 +258,8 @@ func TestBuildValidation(t *testing.T) {
 		{"ambiguous tag name", common + "cluster: prod\ndatastore: auto\ntags: [prod]\n", false},
 		{"ambiguous pool name", common + "resource_pool: Resources\ndatastore: auto\n", false},
 		{"pci id that is not hex", common + "cluster: prod\ndatastore: auto\npci_devices: [{vendor_id: nvidia, device_id: 20b5}]\n", false},
+		{"additional nic and disk", common + "cluster: prod\ndatastore: auto\nadditional_nics: [{network: VLAN10}]\nadditional_disks: [{size: 100}]\n", true},
+		{"additional nic on an unknown network", common + "cluster: prod\ndatastore: auto\nadditional_nics: [{network: VLAN99}]\n", false},
 	} {
 		err := validate(tc.data)
 		if (err == nil) != tc.ok {
@@ -307,6 +310,10 @@ func TestBaseSchemaRejectsBlankEntries(t *testing.T) {
 		{"blank pci name", common + "pci_devices: [{name: \"\"}]\n", false},
 		{"pci device id without vendor id", common + "pci_devices: [{device_id: \"20b5\"}]\n", false},
 		{"blank tag", common + "tags: [\"\"]\n", false},
+		{"additional disks", common + "additional_disks: [{size: 1}, {size: 500}]\n", true},
+		{"additional disk of size 0", common + "additional_disks: [{size: 0}]\n", false},
+		{"blank additional disk", common + "additional_disks: [{}]\n", false},
+		{"blank additional nic", common + "additional_nics: [{}]\n", false},
 	} {
 		var v any
 		if err := yaml.Unmarshal([]byte(tc.data), &v); err != nil {

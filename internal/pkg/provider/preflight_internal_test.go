@@ -359,6 +359,33 @@ func TestPreflight(t *testing.T) {
 			)
 		})
 
+		t.Run("additional NICs must name networks the hosts reach", func(t *testing.T) {
+			data := valid
+			data.Network = "VM Network"
+			data.AdditionalNICs = []AdditionalNIC{{Network: "VLAN30"}, {Network: "DC0_DVPG0"}}
+
+			expect(t, problems(t, data), `additional_nics[0]: network "VLAN30" not found; available: DC0_DVPG0`)
+
+			saved := make([][]types.ManagedObjectReference, 3)
+
+			for i := range 3 {
+				h := simHost(i)
+				saved[i] = h.Network
+				h.Network = slices.DeleteFunc(slices.Clone(h.Network), func(ref types.ManagedObjectReference) bool { return ref == portgroup.Reference() })
+			}
+
+			defer func() {
+				for i := range 3 {
+					simHost(i).Network = saved[i]
+				}
+			}()
+
+			data.AdditionalNICs = []AdditionalNIC{{Network: "DC0_DVPG0"}}
+
+			expect(t, problems(t, data),
+				`additional_nics[0]: network "DC0_DVPG0" is not connected to any usable host of cluster "DC0_C0"; connected there: VM Network`)
+		})
+
 		t.Run("no usable host", func(t *testing.T) {
 			for i := range 3 {
 				simHost(i).Runtime.InMaintenanceMode = true
@@ -562,6 +589,25 @@ func TestPreflight(t *testing.T) {
 			if _, err := p.preflight(ctx, data, zaptest.NewLogger(t)); err != nil {
 				t.Fatalf("preflight() = %v, want success without disk_size, network or firmware", err)
 			}
+		})
+
+		t.Run("additional NICs and disks add their privileges", func(t *testing.T) {
+			deny(t, []string{"Network"}, "Network.Assign")
+
+			data := valid
+			data.Network = ""
+			data.AdditionalNICs = []AdditionalNIC{{Network: "VM Network"}}
+
+			expect(t, problems(t, data), `lacks privileges on network "VM Network": Network > Assign network (Network.Assign)`)
+
+			deny(t, nil, "VirtualMachine.Config.AddRemoveDevice", "VirtualMachine.Config.AddNewDisk")
+
+			data.AdditionalDisks = []AdditionalDisk{{Size: 10}}
+
+			expect(t, problems(t, data),
+				"Add or remove device (VirtualMachine.Config.AddRemoveDevice)",
+				"Add new disk (VirtualMachine.Config.AddNewDisk)",
+			)
 		})
 
 		t.Run("a failing privilege check only warns", func(t *testing.T) {

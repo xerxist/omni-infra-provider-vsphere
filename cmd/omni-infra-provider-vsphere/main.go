@@ -172,6 +172,12 @@ var rootCmd = &cobra.Command{
 			return fmt.Errorf("failed to create infra provider: %w", err)
 		}
 
+		// After NewProvider, which registers the machine resource type the
+		// cleanup lists.
+		if imageImport := vsphereConfig.VSphere.ImageImport; imageImport != nil && imageImport.DeletesUnusedImages() {
+			go provisioner.RunImageCleanup(cmd.Context(), provider.StateMachineLister(omniState), logger)
+		}
+
 		logger.Info("starting infra provider")
 
 		return ip.Run(

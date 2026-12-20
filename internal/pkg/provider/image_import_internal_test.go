@@ -216,7 +216,7 @@ func TestEnsureImportedImage(t *testing.T) {
 			return imagefactory.InstallationMedia{URL: srv.URL + "/redirect", SchematicID: testSchematicID}, nil
 		}
 
-		if _, err := p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t)); err == nil ||
+		if _, _, err := p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t)); err == nil ||
 			!strings.Contains(err.Error(), "no vsphere.imageImport.contentLibrary") {
 			t.Fatalf("without an image library: %v", err)
 		}
@@ -245,7 +245,7 @@ func TestEnsureImportedImage(t *testing.T) {
 
 		const want = "talos-1.12.0-0123456789abcdef-amd64"
 
-		_, err = p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t))
+		_, _, err = p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t))
 		if err == nil || !strings.Contains(err.Error(), "started importing") {
 			t.Fatalf("first call = %v, want a retry error for the started import", err)
 		}
@@ -253,7 +253,7 @@ func TestEnsureImportedImage(t *testing.T) {
 		var name string
 
 		for range 50 {
-			if name, err = p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t)); err == nil {
+			if name, _, err = p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t)); err == nil {
 				break
 			}
 
@@ -284,7 +284,7 @@ func TestEnsureImportedImage(t *testing.T) {
 		}
 
 		// A second machine with the same image reuses the item at once.
-		if name, err = freshProvisioner(p, "talos-images").ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t)); err != nil || name != want {
+		if name, _, err = freshProvisioner(p, "talos-images").ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t)); err != nil || name != want {
 			t.Fatalf("reuse = %q, %v", name, err)
 		}
 
@@ -332,14 +332,14 @@ func TestEnsureImportedImageRetriesFailedImport(t *testing.T) {
 			return imagefactory.InstallationMedia{URL: srv.URL + "/image/broken.ova", SchematicID: testSchematicID}, nil
 		}
 
-		if _, err = p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t)); err == nil || !strings.Contains(err.Error(), "started importing") {
+		if _, _, err = p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t)); err == nil || !strings.Contains(err.Error(), "started importing") {
 			t.Fatalf("first call = %v", err)
 		}
 
 		restarted := false
 
 		for range 50 {
-			_, err = p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t))
+			_, _, err = p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t))
 			if err == nil {
 				t.Fatal("a broken image was reported as imported")
 			}
