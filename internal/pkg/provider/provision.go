@@ -497,6 +497,24 @@ func (p *Provisioner) findProvisionedVM(ctx context.Context, moref, datacenter, 
 	return vm, nil
 }
 
+// checkTalosVersion rejects Talos versions older than 1.12. The provider hands
+// the VM its hostname, and the ca_cert trusted roots, as config documents of
+// their own next to the join config; Talos accepts those from 1.12 on, and older
+// versions would get a config they cannot boot with.
+func checkTalosVersion(version string) error {
+	contract, err := config.ParseContractFromVersion(version)
+	if err != nil {
+		return fmt.Errorf("Talos version %q could not be read: %w", version, err)
+	}
+
+	if !contract.MultidocNetworkConfigSupported() {
+		return fmt.Errorf("Talos %s is not supported: the provider needs Talos v1.12 or newer; "+
+			"choose a newer Talos version for the cluster in Omni", version)
+	}
+
+	return nil
+}
+
 // ensureFirmware pins the boot firmware of a newly created VM, when the machine
 // class asks for one. It is a reconfigure of its own, run before powerOnVM while
 // the VM is still powered off, since neither the clone spec nor the OVF deploy
@@ -709,6 +727,10 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 					zap.Bool("image_import", data.ImageImport),
 					zap.Bool("ca_cert_set", data.CACert != ""),
 				)
+
+				if err := checkTalosVersion(pctx.GetTalosVersion()); err != nil {
+					return provision.NewRetryErrorf(preflightRetryInterval, "%w", err)
+				}
 
 				// Resolve and check everything the machine class names before anything
 				// is created, so a mismatch fails here with every problem listed and

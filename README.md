@@ -8,8 +8,9 @@
 
 Can be used to automatically provision Talos nodes in `vSphere`.
 
-**NOTE: This provider assumes that you will be creating Talos nodes of v1.12.x or greater.**
-**There is no support for older versions of Talos.**
+**NOTE: This provider supports Talos v1.12 or newer only.**
+It hands each VM its hostname (and the `ca_cert` trusted roots) as config documents of their own next to the join config, which Talos accepts from v1.12 on.
+A cluster on an older Talos version gets no VMs: the provider reports the version as unsupported and retries every 30 seconds, so choose a newer Talos version for the cluster in Omni.
 
 ## Features
 
@@ -155,6 +156,7 @@ Before creating a VM, the provider checks the machine class against vCenter and 
 machine class does not match vCenter: datastore "ssd-01" not found; available: nfs-backup, ssd-1, ssd-2; network "VLAN20" is not connected to any usable host of cluster "prod"; connected there: VLAN10, VLAN30, VM Network
 ```
 
+- The cluster's Talos version must be v1.12 or newer (see the note at the top).
 - Every name must exist: datacenter, resource pool, cluster, host, datastore, network, folder, template or content library item, storage policy and tags.
   A name that matches several objects, such as `Resources`, is reported with the full paths to choose from.
 - With `image_import`, the content library named in the provider config must exist; the image itself is imported after the check passes.

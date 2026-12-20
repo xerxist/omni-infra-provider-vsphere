@@ -237,3 +237,27 @@ func TestCloneOnPinnedHost(t *testing.T) {
 		}
 	})
 }
+
+func TestCheckTalosVersion(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		version string
+		ok      bool
+	}{
+		{version: "v1.12.0", ok: true},
+		{version: "1.12.4", ok: true},
+		{version: "v1.15.0-rc.0", ok: true},
+		{version: "v1.11.5"},
+		{version: "1.10.0"},
+		{version: "latest"},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			t.Parallel()
+
+			if err := checkTalosVersion(tc.version); (err == nil) != tc.ok {
+				t.Errorf("checkTalosVersion(%q) = %v, want ok=%v", tc.version, err, tc.ok)
+			}
+		})
+	}
+}
