@@ -42,7 +42,7 @@
       "description": "vSphere Storage Policy (SPBM) name applied to the VM home and disks (optional). The datastore default policy is used when omitted. The policy must already exist in vCenter."
     },
     "tags": {
-      "title": "Placement: vCenter tags",
+      "title": "Placement: vCenter tags, as name or category/name",
       "type": "array",
       "items": {
         "type": "string",
@@ -56,7 +56,7 @@
       "description": "Take the Talos image from the Image Factory instead of template or content_library: the provider imports it into the content library set in its config, once per Talos version and extension set, and reuses it. Leave template, content_library and library_item empty."
     },
     "initial_extensions": {
-      "title": "Image: Extensions",
+      "title": "Image: Extensions, such as siderolabs/iscsi-tools",
       "type": "array",
       "items": {
         "type": "string",
@@ -106,7 +106,7 @@
       ]
     },
     "additional_disks": {
-      "title": "Hardware: Additional disks",
+      "title": "Hardware: Additional disks, size in GiB",
       "type": "array",
       "maxItems": 14,
       "description": "Empty disks to add after the boot disk, thin-provisioned on the VM's datastore; deleted with the VM",
@@ -125,7 +125,7 @@
       }
     },
     "pci_devices": {
-      "title": "Hardware: PCI devices",
+      "title": "Hardware: PCI devices, by label, name, vendor and device ID, or address",
       "type": "array",
       "description": "PCI devices to pass through to the VM",
       "items": {
@@ -169,7 +169,7 @@
       }
     },
     "extra_config": {
-      "title": "Hardware: Advanced parameters",
+      "title": "Hardware: Advanced parameters, as key and value",
       "type": "array",
       "description": "vSphere Advanced Parameters to set on the VM",
       "items": {
@@ -203,6 +203,7 @@
       "description": "Give this network adapter a fixed address from a pool instead of DHCP. Each machine gets the lowest address that no other machine of this provider has and no VM in the datacenter reports through VMware Tools. Leave empty for DHCP.",
       "properties": {
         "addresses": {
+          "title": "Addresses to hand out, such as 10.0.0.50-10.0.0.90 or 10.0.0.95",
           "type": "array",
           "description": "Pool of addresses to hand out: single addresses such as \"10.0.0.10\" and ranges such as \"10.0.0.10-10.0.0.50\", all in one subnet",
           "items": {
@@ -211,15 +212,17 @@
           }
         },
         "prefix": {
+          "title": "Subnet prefix length, such as 24",
           "type": [
             "integer",
             "null"
           ],
           "minimum": 1,
           "maximum": 128,
-          "description": "Prefix length of the subnet, such as 24"
+          "description": "Size of the subnet as in 10.0.0.0/24: 24 is netmask 255.255.255.0. It is not the range of addresses; list those under addresses."
         },
         "gateway": {
+          "title": "Gateway, such as 10.0.0.1",
           "type": [
             "string",
             "null"
@@ -250,7 +253,7 @@
       }
     },
     "additional_nics": {
-      "title": "Network: Additional network adapters",
+      "title": "Network: Additional network adapters, after the first one",
       "type": "array",
       "maxItems": 9,
       "description": "Network adapters to add after the first one (which uses network); Talos runs DHCP on them unless they have a static IP",
@@ -268,6 +271,7 @@
             "description": "Give this network adapter a fixed address from a pool instead of DHCP. Each machine gets the lowest address that no other machine of this provider has and no VM in the datacenter reports through VMware Tools. Leave empty for DHCP.",
             "properties": {
               "addresses": {
+                "title": "Addresses to hand out, such as 10.0.0.50-10.0.0.90 or 10.0.0.95",
                 "type": "array",
                 "description": "Pool of addresses to hand out: single addresses such as \"10.0.0.10\" and ranges such as \"10.0.0.10-10.0.0.50\", all in one subnet",
                 "items": {
@@ -276,15 +280,17 @@
                 }
               },
               "prefix": {
+                "title": "Subnet prefix length, such as 24",
                 "type": [
                   "integer",
                   "null"
                 ],
                 "minimum": 1,
                 "maximum": 128,
-                "description": "Prefix length of the subnet, such as 24"
+                "description": "Size of the subnet as in 10.0.0.0/24: 24 is netmask 255.255.255.0. It is not the range of addresses; list those under addresses."
               },
               "gateway": {
+                "title": "Gateway, such as 10.0.0.1",
                 "type": [
                   "string",
                   "null"
@@ -321,7 +327,7 @@
       }
     },
     "nameservers": {
-      "title": "Network: DNS servers",
+      "title": "Network: DNS servers, such as 10.0.10.2",
       "type": "array",
       "description": "DNS servers for the machine, such as \"10.0.0.2\"; they replace the ones DHCP hands out. Needed with static IPs unless the defaults (1.1.1.1 and 8.8.8.8) are reachable.",
       "items": {
@@ -330,7 +336,7 @@
       }
     },
     "search_domains": {
-      "title": "Network: DNS search domains",
+      "title": "Network: DNS search domains, such as example.com",
       "type": "array",
       "description": "Domains appended to short host names, such as \"example.com\"; they replace the ones DHCP hands out",
       "items": {
