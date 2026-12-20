@@ -7,7 +7,7 @@ require (
 	github.com/planetscale/vtprotobuf v0.6.1-0.20260702190614-8ae5a48058df
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/siderolabs/image-factory v1.9.0
-	github.com/siderolabs/omni/client v1.15.0
+	github.com/siderolabs/omni/client v1.15.1
 	github.com/siderolabs/talos/pkg/machinery v1.15.0-rc.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
