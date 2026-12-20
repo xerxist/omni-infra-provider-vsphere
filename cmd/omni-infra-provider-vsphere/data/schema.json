@@ -1,0 +1,174 @@
+{
+  "type": "object",
+  "properties": {
+    "cpu": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "memory": {
+      "type": "integer",
+      "minimum": 2048,
+      "description": "In MiB"
+    },
+    "disk_size": {
+      "type": "integer",
+      "minimum": 10,
+      "description": "In GiB"
+    },
+    "network": {
+      "type": "string",
+      "description": "network name"
+    },
+    "datastore": {
+      "type": "string",
+      "description": "datastore name, or \"auto\" to pick the accessible datastore with the most free space that the target hosts can reach"
+    },
+    "storage_policy": {
+      "type": "string",
+      "description": "vSphere Storage Policy (SPBM) name applied to the VM home and disks (optional). The datastore default policy is used when omitted. The policy must already exist in vCenter."
+    },
+    "datacenter": {
+      "type": "string",
+      "description": "datacenter name"
+    },
+    "resource_pool": {
+      "type": "string",
+      "description": "resource pool name or path. Set resource_pool, cluster or host to choose where the VM runs; without resource_pool the root pool of the cluster, or of the host's cluster or standalone host, is used"
+    },
+    "cluster": {
+      "type": "string",
+      "description": "compute cluster name (optional). Without resource_pool the VM goes into the cluster's root pool; with it, the pool must belong to this cluster"
+    },
+    "host": {
+      "type": "string",
+      "description": "ESXi host name (optional). Pins the VM to this host, which must belong to the cluster or standalone host of the resource pool"
+    },
+    "template": {
+      "type": "string",
+      "description": "VM template name to clone from"
+    },
+    "content_library": {
+      "type": "string",
+      "description": "content library name"
+    },
+    "library_item": {
+      "type": "string",
+      "description": "OVF item name in the content library"
+    },
+    "image_import": {
+      "type": "boolean",
+      "description": "Take the Talos image from the Image Factory instead of template or content_library: the provider imports it into the content library set in its config, once per Talos version and extension set, and reuses it. Leave template, content_library and library_item empty."
+    },
+    "initial_extensions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^siderolabs/[a-z0-9][a-z0-9-]*$"
+      },
+      "description": "Official Talos extensions such as siderolabs/iscsi-tools, added to the extensions Omni asks for (requires image_import). VMware Tools (siderolabs/vmtoolsd-guest-agent) are always added. Applies to new machines only; change extensions of existing machines in Omni."
+    },
+    "firmware": {
+      "type": "string",
+      "description": "Boot firmware for the VM. Talos OVAs from factory.talos.dev import as bios.",
+      "enum": [
+        "bios",
+        "efi"
+      ]
+    },
+    "folder": {
+      "type": "string",
+      "description": "VM folder path (optional, defaults to datacenter VM folder)"
+    },
+    "cluster_folder": {
+      "type": "boolean",
+      "description": "Place VMs in a subfolder named after the cluster (best-effort, derived from the machine set name), created automatically under the folder above (or the datacenter VM folder)"
+    },
+    "ca_cert": {
+      "type": "string",
+      "description": "PEM-encoded CA certificate(s) to trust on the machine. Provide the full certificate block including BEGIN/END lines. Multiple certificates can be concatenated."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "vCenter tags to attach to the VM (optional). Each entry is a tag name, or \"category/name\" when the tag name exists in multiple categories. Tags must already exist in vCenter."
+    },
+    "pci_devices": {
+      "type": "array",
+      "description": "PCI devices to pass through to the VM",
+      "items": {
+        "type": "object",
+        "minProperties": 1,
+        "dependentRequired": {
+          "vendor_id": ["device_id"],
+          "device_id": ["vendor_id"]
+        },
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "hardware label of the host PCI device (Dynamic DirectPath I/O); may be combined with name or vendor_id and device_id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "part of the vendor and device name as `provider list` shows it, such as \"A100\", ignoring letter case (Dynamic DirectPath I/O); every matching device model is allowed"
+          },
+          "vendor_id": {
+            "type": "string",
+            "pattern": "^(0[xX])?[0-9a-fA-F]{1,4}$",
+            "description": "PCI vendor ID in hex, such as \"10de\"; set together with device_id (Dynamic DirectPath I/O)"
+          },
+          "device_id": {
+            "type": "string",
+            "pattern": "^(0[xX])?[0-9a-fA-F]{1,4}$",
+            "description": "PCI device ID in hex, such as \"20b5\"; set together with vendor_id (Dynamic DirectPath I/O)"
+          },
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "description": "PCI address, \"domain:bus:slot.function\" such as \"0000:3b:00.0\"; the domain may be left out (static DirectPath I/O, pins the VM to that host); used alone"
+          }
+        }
+      }
+    },
+    "extra_config": {
+      "type": "array",
+      "description": "vSphere Advanced Parameters to set on the VM",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "parameter name, e.g. \"pciPassthru.use64bitMMIO\""
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "description": "parameter value as vCenter stores it, e.g. \"TRUE\""
+          }
+        },
+        "required": ["key", "value"]
+      }
+    }
+  },
+  "required": [
+    "cpu",
+    "memory",
+    "disk_size",
+    "datastore",
+    "network",
+    "datacenter"
+  ],
+  "dependentRequired": {
+    "initial_extensions": ["image_import"]
+  },
+  "oneOf": [
+    {"required": ["template"]},
+    {"required": ["content_library", "library_item"]},
+    {"required": ["image_import"], "properties": {"image_import": {"const": true}}}
+  ]
+}

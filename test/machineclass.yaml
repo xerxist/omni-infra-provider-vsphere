@@ -1,0 +1,69 @@
+metadata:
+  namespace: default
+  type: MachineClasses.omni.sidero.dev
+  id: vsphere-small
+spec:
+  autoprovision:
+    providerid: vsphere
+    providerdata: |
+      cpu: 2
+      memory: 4096 # in MB
+      disk_size: 10 # in GB
+      network: "VM Network"
+      # datastore is a datastore name, or "auto" to pick the accessible
+      # datastore with the most free space that the target hosts can reach.
+      datastore: "datastore1"
+      datacenter: "Datacenter"
+      # Set at least one of resource_pool, cluster and host. Without
+      # resource_pool, the root pool of the cluster (or of the host's cluster or
+      # standalone host) is used. host pins every VM of this class to one host.
+      resource_pool: "pool1"
+      # cluster: "cluster1"
+      # host: "esx-01.example.com"
+      template: "talos-template"
+      # optional: use Content Library instead of template (mutually exclusive with template)
+      # content_library: "content_library"
+      # library_item: "library_item"
+      # optional: or let the provider import the image from the Image Factory
+      # into the content library set in its config (vsphere.imageImport), with
+      # these extensions added to the ones Omni asks for (VMware Tools,
+      # siderolabs/vmtoolsd-guest-agent, are always added)
+      # image_import: true
+      # initial_extensions:
+      #   - siderolabs/iscsi-tools
+      # storage_policy is optional. Name of a vSphere Storage Policy (SPBM) to
+      # apply to the VM home and its disks. When omitted, the datastore default
+      # policy is used. Useful e.g. to give control plane (etcd) disks a higher
+      # Storage I/O Control share/reservation than worker disks.
+      storage_policy: "my-storage-policy"
+      # firmware is optional, "bios" or "efi". When omitted, the VM inherits the
+      # firmware of the template or OVF it was created from. Talos OVAs from
+      # factory.talos.dev import as BIOS, so set "efi" to boot them with UEFI
+      # without having to convert the template by hand.
+      firmware: "efi"
+      # folder is optional.
+      folder: "test"
+      # cluster_folder is optional. When true, VMs are placed in a subfolder
+      # named after the cluster (best-effort, derived from the machine set
+      # name), created automatically under folder (or the datacenter VM folder).
+      cluster_folder: true
+      # tags is optional. vCenter tags to attach to the VM. Each entry is a
+      # tag name, or "category/name" when the tag name exists in multiple
+      # categories. Tags must already exist in vCenter.
+      tags:
+        - "backup-policy/daily"
+        - "environment-prod"
+      # pci_devices is optional. Each entry selects a device by label, name
+      # (part of the vendor and device name), vendor_id and device_id, or
+      # address. `provider list` shows what the hosts offer.
+      # pci_devices:
+      #   - name: "A100"
+      # ca_cert is optional.
+      # Use a YAML literal block scalar. The cert content must be indented
+      # 2 spaces deeper than the ca_cert key itself.
+      ca_cert: |
+        -----BEGIN CERTIFICATE-----
+        MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw
+        TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh
+        cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4
+        -----END CERTIFICATE-----

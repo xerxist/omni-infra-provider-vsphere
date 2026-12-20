@@ -1,0 +1,9 @@
+.DS_Store
+
+# Build output
+/_out/
+
+# Private deployment inputs
+.env
+*.local.md
+*.override.md

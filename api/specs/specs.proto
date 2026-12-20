@@ -1,0 +1,19 @@
+syntax = "proto3";
+package emuspecs;
+
+option go_package = "github.com/xerxist/omni-infra-provider-vsphere/api/specs";
+
+// MachineSpec is stored in Omni in the infra provisioner state.
+message MachineSpec {
+  string uuid = 1; // required?
+  string schematic_id = 2;
+  string talos_version = 3;
+  string vm_vol_name = 10;
+  string pool_name = 20;
+  string vm_name = 21;
+  string datacenter = 22;
+  // vCenter managed object ID of the VM (e.g. "vm-1234"), recorded when the VM is
+  // created. Later steps and deprovisioning look the VM up by this ID rather than
+  // by name, so a different VM with the same name is never touched.
+  string vm_moref = 23;
+}
