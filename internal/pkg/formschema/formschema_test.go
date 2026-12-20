@@ -16,7 +16,6 @@ import (
 	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/cosi-project/runtime/pkg/state/impl/inmem"
-	"github.com/cosi-project/runtime/pkg/state/impl/namespaced"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/siderolabs/omni/client/pkg/omni/resources/infra"
 	"github.com/vmware/govmomi/simulator"
@@ -323,7 +322,7 @@ func TestBaseSchemaRejectsBlankEntries(t *testing.T) {
 func newProviderState(t *testing.T, providerID string) state.State {
 	t.Helper()
 
-	st := state.WrapCore(namespaced.NewState(inmem.Build))
+	st := state.WrapCore(inmem.NewState())
 
 	status := infra.NewProviderStatus(providerID)
 	status.TypedSpec().Value.Schema = "initial"
