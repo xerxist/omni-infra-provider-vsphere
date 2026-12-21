@@ -391,14 +391,6 @@ func (p *Provisioner) checkReachability(
 	)
 
 	switch {
-	case isAutoDatastore(data.Datastore):
-		var pickErr error
-
-		if picked, pickErr = p.pickDatastore(ctx, datastores); pickErr != nil {
-			problems = append(problems, fmt.Sprintf("datastore auto: %v on %s", pickErr, where))
-		} else {
-			logger.Info("picked the datastore with the most free space", zap.String("datastore", picked.Name()))
-		}
 	case target.datastore != nil && !datastores[target.datastore.Reference()]:
 		problems = append(problems, fmt.Sprintf("datastore %q is not mounted on any usable host of %s; mounted there: %s",
 			data.Datastore, where, formatList(p.entityNames(ctx, datastores))))
@@ -437,11 +429,54 @@ func (p *Provisioner) checkReachability(
 			data.Network, where, connectedNames()))
 	}
 
+	var pciHosts map[types.ManagedObjectReference]bool
 	if len(data.PCIDevices) > 0 {
-		problems = append(problems, p.checkPCIDevices(ctx, compute, usable, data, where)...)
+		var pciProblems []string
+		pciHosts, pciProblems = p.checkPCIDevices(ctx, compute, usable, data, where)
+		problems = append(problems, pciProblems...)
+	}
+
+	// Cluster-wide sets above give useful diagnostics for individual fields.
+	// Placement needs one host that can satisfy every constraint together.
+	candidates := compatibleDatastores(usable, target, pciHosts)
+	switch {
+	case len(problems) > 0:
+		return problems, nil
+	case len(candidates) == 0:
+		problems = append(problems, fmt.Sprintf("no single usable host of %s can provide the requested datastore, networks and PCI devices together", where))
+	case isAutoDatastore(data.Datastore):
+		var pickErr error
+		if picked, pickErr = p.pickDatastore(ctx, candidates); pickErr != nil {
+			problems = append(problems, fmt.Sprintf("datastore auto: %v on %s", pickErr, where))
+		} else {
+			logger.Info("picked the datastore with the most free space", zap.String("datastore", picked.Name()))
+		}
 	}
 
 	return problems, picked
+}
+
+func compatibleDatastores(hosts []mo.HostSystem, target reachabilityTarget, pciHosts map[types.ManagedObjectReference]bool) map[types.ManagedObjectReference]bool {
+	result := map[types.ManagedObjectReference]bool{}
+	for _, h := range hosts {
+		if pciHosts != nil && !pciHosts[h.Self] {
+			continue
+		}
+		if target.network != nil && !slices.Contains(h.Network, target.network.Reference()) {
+			continue
+		}
+		if slices.ContainsFunc(target.extraNetworks, func(n namedNetwork) bool {
+			return !slices.Contains(h.Network, n.ref.Reference())
+		}) {
+			continue
+		}
+		for _, ds := range h.Datastore {
+			if target.datastore == nil || ds == target.datastore.Reference() {
+				result[ds] = true
+			}
+		}
+	}
+	return result
 }
 
 // totalDiskGiB is the boot disk size plus the additional disks, in GiB.
@@ -502,16 +537,16 @@ func mostFreeDatastore(candidates []mo.Datastore) (mo.Datastore, bool) {
 	return best, found
 }
 
-// checkPCIDevices checks that every requested PCI device is offered for
-// passthrough by at least one usable host: by hardware label for Dynamic
-// DirectPath I/O, or by address for static DirectPath I/O.
-func (p *Provisioner) checkPCIDevices(ctx context.Context, compute mo.ComputeResource, usable []mo.HostSystem, data Data, where string) []string {
+// checkPCIDevices returns the hosts that offer all requested devices and
+// diagnostics for selectors that no usable host offers.
+func (p *Provisioner) checkPCIDevices(ctx context.Context, compute mo.ComputeResource, usable []mo.HostSystem, data Data, where string) (map[types.ManagedObjectReference]bool, []string) {
 	if compute.EnvironmentBrowser == nil {
-		return []string{fmt.Sprintf("the PCI devices of %s could not be read: it has no environment browser", where)}
+		return nil, []string{fmt.Sprintf("the PCI devices of %s could not be read: it has no environment browser", where)}
 	}
 
 	browser := object.NewEnvironmentBrowser(p.vsphereClient.Client, *compute.EnvironmentBrowser)
 
+	eligible := map[types.ManagedObjectReference]bool{}
 	var offers []types.VirtualMachineDynamicPassthroughInfo
 
 	offerHosts := map[int]string{}   // index in offers -> host name
@@ -520,7 +555,7 @@ func (p *Provisioner) checkPCIDevices(ctx context.Context, compute mo.ComputeRes
 	for _, h := range usable {
 		target, err := browser.QueryConfigTarget(ctx, object.NewHostSystem(p.vsphereClient.Client, h.Self))
 		if err != nil {
-			return []string{fmt.Sprintf("the PCI devices of host %q could not be read: %v", h.Name, err)}
+			return nil, []string{fmt.Sprintf("the PCI devices of host %q could not be read: %v", h.Name, err)}
 		}
 
 		if target == nil {
@@ -532,13 +567,16 @@ func (p *Provisioner) checkPCIDevices(ctx context.Context, compute mo.ComputeRes
 			offers = append(offers, dynamic)
 		}
 
+		localAddresses := map[string]bool{}
 		for _, info := range target.PciPassthrough {
 			if pci := info.GetVirtualMachinePciPassthroughInfo(); pci != nil {
 				if address, ok := normalizePCIAddress(pci.PciDevice.Id); ok {
 					addresses[address] = h.Name
+					localAddresses[address] = true
 				}
 			}
 		}
+		eligible[h.Self] = hostOffersPCI(data.PCIDevices, target.DynamicPassthrough, localAddresses)
 	}
 
 	var problems []string
@@ -570,7 +608,38 @@ func (p *Provisioner) checkPCIDevices(ctx context.Context, compute mo.ComputeRes
 		}
 	}
 
-	return problems
+	return eligible, problems
+}
+
+// hostOffersPCI assigns distinct dynamic offers to selectors. An earlier
+// broad selector (e.g. "gpu") can move to make room for a specific model.
+func hostOffersPCI(devices []PCIDevice, offers []types.VirtualMachineDynamicPassthroughInfo, addresses map[string]bool) bool {
+	assigned := map[int]PCIDevice{}
+	var match func(PCIDevice, []bool) bool
+	match = func(device PCIDevice, seen []bool) bool {
+		for i, offer := range offers {
+			if seen[i] || !matchesDynamic(device, offer) {
+				continue
+			}
+			seen[i] = true
+			if previous, taken := assigned[i]; !taken || match(previous, seen) {
+				assigned[i] = device
+				return true
+			}
+		}
+		return false
+	}
+	for _, device := range devices {
+		if device.Address != "" {
+			addr, ok := normalizePCIAddress(device.Address)
+			if !ok || !addresses[addr] {
+				return false
+			}
+		} else if !match(device, make([]bool, len(offers))) {
+			return false
+		}
+	}
+	return true
 }
 
 // entityNames returns the names of the given managed objects, for messages.

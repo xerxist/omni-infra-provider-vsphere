@@ -60,6 +60,12 @@ func TestFindProvisionedVM(t *testing.T) {
 			t.Fatalf("failed to clone the same-named VM: %v", err)
 		}
 
+		// Even when the requested folder contains a twin, a retry follows the saved ID.
+		retried, err := env.provisioner.vmForCreate(ctx, env.finder, other, moref, vmName)
+		if err != nil || retried.Reference() != vm.Reference() {
+			t.Fatalf("retry found %v, %v; want original VM", retried, err)
+		}
+
 		found, err := env.provisioner.findProvisionedVM(ctx, moref, "DC0", vmName)
 		if err != nil {
 			t.Fatalf("lookup by ID failed: %v", err)

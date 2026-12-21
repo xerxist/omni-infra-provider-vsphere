@@ -468,9 +468,14 @@ func TestAssignStaticAddresses(t *testing.T) {
 		}
 
 		// Another machine now skips the reserved addresses of machine-1.
-		next, err := p.assignStaticAddresses(ctx, "machine-2", &specs.MachineSpec{}, Data{StaticIP: data.StaticIP, Nameservers: data.Nameservers}, list, dc.Reference(), own.Reference())
-		if err != nil || next[0].String() != "10.0.0.18" {
-			t.Fatalf("machine-2 = %v, %v, want 10.0.0.18", next, err)
+		second := Data{
+			StaticIP: data.StaticIP, Nameservers: data.Nameservers,
+			TimeServers:    []string{"ntp.example.org", " 10.0.0.18 ", "fd00::1"},
+			AdditionalNICs: []AdditionalNIC{{StaticIP: &StaticIP{Addresses: []string{"fd00::1-fd00::2"}, Prefix: 64}}},
+		}
+		next, err := p.assignStaticAddresses(ctx, "machine-2", &specs.MachineSpec{}, second, list, dc.Reference(), own.Reference())
+		if err != nil || next[0].String() != "10.0.0.19" || next[1].String() != "fd00::2" {
+			t.Fatalf("machine-2 = %v, %v, want 10.0.0.19 and fd00::2", next, err)
 		}
 
 		// Released addresses are free again once the machine state is gone.

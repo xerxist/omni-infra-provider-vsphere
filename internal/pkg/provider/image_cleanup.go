@@ -7,8 +7,7 @@ package provider
 import (
 	"context"
 	"fmt"
-	"regexp"
-	"strings"
+	"net/http"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/safe"
@@ -37,9 +36,6 @@ const (
 	// only such items are ever deleted.
 	imageItemMarker = "imported by the Omni vSphere infrastructure provider"
 )
-
-// imageItemPattern matches the names imageItemName gives.
-var imageItemPattern = regexp.MustCompile(`^talos-[0-9A-Za-z.+-]+-[0-9a-f]{1,16}-amd64$`)
 
 // MachineLister returns the state of every machine this provider manages.
 type MachineLister func(ctx context.Context) ([]*specs.MachineSpec, error)
@@ -133,6 +129,10 @@ func (p *Provisioner) cleanupImages(ctx context.Context, list MachineLister, now
 	p.imageMu.Lock()
 	defer p.imageMu.Unlock()
 
+	// A cancelled machine no longer polls its import. Do not send keep-alives
+	// here: an abandoned active session must still be able to expire.
+	p.reconcileImports(ctx, manager.GetLibraryItemUpdateSession, logger)
+
 	var deleted []string
 
 	for _, item := range items {
@@ -158,6 +158,24 @@ func (p *Provisioner) cleanupImages(ctx context.Context, list MachineLister, now
 	return deleted, nil
 }
 
+// reconcileImports runs under imageMu and leaves uncertain sessions protected.
+func (p *Provisioner) reconcileImports(ctx context.Context, get func(context.Context, string) (*library.Session, error), logger *zap.Logger) {
+	for id, tracked := range p.imports {
+		session, err := get(ctx, tracked.sessionID)
+		switch {
+		case rest.IsStatusError(err, http.StatusNotFound):
+			delete(p.imports, id)
+		case err != nil:
+			logger.Warn("could not check image import", zap.String("library_item", tracked.itemName), zap.Error(err))
+		default:
+			switch session.State {
+			case "DONE", "ERROR", "CANCELED", "EXPIRED":
+				delete(p.imports, id)
+			}
+		}
+	}
+}
+
 // deletableImage reports whether the cleanup may delete the item: the provider
 // created it, no machine records it, it is not being imported, and it was
 // neither created nor used recently.
@@ -169,9 +187,7 @@ func deletableImage(
 	now time.Time,
 ) bool {
 	switch {
-	case !imageItemPattern.MatchString(item.Name),
-		item.Description == nil || !strings.Contains(*item.Description, imageItemMarker),
-		inUse[item.Name]:
+	case importedSchematic(item) == "", inUse[item.Name]:
 		return false
 	case item.CreationTime == nil || now.Sub(*item.CreationTime) < imageMinAge:
 		return false

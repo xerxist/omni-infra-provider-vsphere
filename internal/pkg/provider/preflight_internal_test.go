@@ -386,6 +386,43 @@ func TestPreflight(t *testing.T) {
 				`additional_nics[0]: network "DC0_DVPG0" is not connected to any usable host of cluster "DC0_C0"; connected there: VM Network`)
 		})
 
+		t.Run("resources split across hosts", func(t *testing.T) {
+			for i := range 3 {
+				h := simHost(i)
+				nets, stores := h.Network, h.Datastore
+				defer func() { h.Network, h.Datastore = nets, stores }()
+				if i == 0 {
+					h.Network = nil
+				} else {
+					h.Datastore = nil
+				}
+			}
+			expect(t, problems(t, valid), "no single usable host")
+			data := valid
+			data.Datastore = "auto"
+			expect(t, problems(t, data), "no single usable host")
+		})
+
+		t.Run("auto only considers hosts with all networks and PCI devices", func(t *testing.T) {
+			network, err := finder.Network(ctx, "VM Network")
+			if err != nil {
+				t.Fatal(err)
+			}
+			target := reachabilityTarget{network: network, extraNetworks: []namedNetwork{{ref: portgroup}}}
+			hosts := make([]mo.HostSystem, 3)
+			for i := range hosts {
+				hosts[i].Self = clusterHosts[i].Reference()
+				hosts[i].Network = []types.ManagedObjectReference{network.Reference(), portgroup.Reference()}
+				hosts[i].Datastore = []types.ManagedObjectReference{{Type: "Datastore", Value: hosts[i].Self.Value}}
+			}
+			hosts[0].Network = hosts[0].Network[:1]
+			pci := map[types.ManagedObjectReference]bool{hosts[0].Self: true, hosts[2].Self: true}
+			got := compatibleDatastores(hosts, target, pci)
+			if len(got) != 1 || !got[hosts[2].Datastore[0]] {
+				t.Fatalf("unexpected datastore candidates %v", got)
+			}
+		})
+
 		t.Run("no usable host", func(t *testing.T) {
 			for i := range 3 {
 				simHost(i).Runtime.InMaintenanceMode = true
@@ -705,5 +742,21 @@ func TestFormatList(t *testing.T) {
 
 	if got := formatList(many); !strings.HasSuffix(got, "l and 5 more (run `provider list`)") {
 		t.Errorf("formatList() of %d names = %q", len(many), got)
+	}
+}
+
+func TestHostOffersPCI(t *testing.T) {
+	t.Parallel()
+	devices := []PCIDevice{{Label: "gpu"}, {Name: "A100"}, {Address: "3b:00.0"}}
+	offers := []types.VirtualMachineDynamicPassthroughInfo{{CustomLabel: "gpu", DeviceName: "A100"}, {CustomLabel: "gpu", DeviceName: "H100"}}
+	addresses := map[string]bool{"0000:3b:00.0": true}
+	if !hostOffersPCI(devices, offers, addresses) {
+		t.Error("specific selector should get the A100")
+	}
+	if hostOffersPCI(devices, offers[:1], addresses) {
+		t.Error("one device cannot satisfy both selectors")
+	}
+	if hostOffersPCI(devices, offers, nil) {
+		t.Error("host lacks the static device")
 	}
 }

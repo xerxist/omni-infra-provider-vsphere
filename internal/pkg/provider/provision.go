@@ -36,6 +36,7 @@ import (
 
 	"github.com/xerxist/omni-infra-provider-vsphere/api/specs"
 	"github.com/xerxist/omni-infra-provider-vsphere/internal/pkg/inventory"
+	"github.com/xerxist/omni-infra-provider-vsphere/internal/pkg/provider/meta"
 	"github.com/xerxist/omni-infra-provider-vsphere/internal/pkg/provider/resources"
 )
 
@@ -566,23 +567,52 @@ func ensureFirmware(ctx context.Context, vm *object.VirtualMachine, data Data, l
 	return nil
 }
 
-// errVMNotFound reports that no VM by that name exists in the folder yet, so
-// createVM is on its first attempt rather than resuming an earlier one.
+// errVMNotFound reports that the recorded VM no longer exists.
 var errVMNotFound = errors.New("VM not found")
 
-// findExistingVM looks for a VM the createVM step already created. That step is
-// retried as a whole, so a failure after the VM exists - a network that cannot be
-// resolved, a disk resize that fails - brings the step back to the start with the
-// VM still in vCenter. Creating it again fails on the duplicate name, so the
-// existing VM is picked up and configured instead. errVMNotFound means nothing has
-// been created yet.
-func findExistingVM(ctx context.Context, finder *find.Finder, folder *object.Folder, vmName string) (*object.VirtualMachine, error) {
+// The VM annotation is set in the creation request itself. If the reply is
+// lost before we save the MoRef, only a marked VM may be recovered by name.
+const vmOwnerPrefix = "Omni vSphere provider: "
+
+func vmOwner(requestID string) string {
+	return vmOwnerPrefix + meta.ProviderID + " / " + requestID
+}
+
+func checkVMOwner(ctx context.Context, vm *object.VirtualMachine, requestID string, legacy bool) error {
+	var info mo.VirtualMachine
+	if err := vm.Properties(ctx, vm.Reference(), []string{"name", "config.annotation"}, &info); err != nil {
+		return fmt.Errorf("failed to read ownership of VM %s: %w", vm.Reference(), err)
+	}
+
+	if info.Config == nil || info.Name != requestID {
+		return fmt.Errorf("cannot verify VM %s for request %q", vm.Reference(), requestID)
+	}
+
+	annotation := info.Config.Annotation
+	if annotation == vmOwner(requestID) || (legacy && !strings.HasPrefix(annotation, vmOwnerPrefix)) {
+		return nil
+	}
+
+	return fmt.Errorf("VM %s named %q has no matching Omni ownership marker; refusing to act on it", vm.Reference(), requestID)
+}
+
+// vmForCreate returns nil without error only when creation can safely start.
+// A recorded ID must never fall back to another VM at the original path.
+func (p *Provisioner) vmForCreate(ctx context.Context, finder *find.Finder, folder *object.Folder, moref, vmName string) (*object.VirtualMachine, error) {
+	if moref != "" {
+		return p.findProvisionedVM(ctx, moref, "", vmName)
+	}
+
 	vm, err := finder.VirtualMachine(ctx, path.Join(folder.InventoryPath, vmName))
 	if err != nil {
-		if _, ok := errors.AsType[*find.NotFoundError](err); ok { //nolint:errcheck // only the match matters, not the error itself
-			return nil, errVMNotFound
+		if _, ok := errors.AsType[*find.NotFoundError](err); ok { //nolint:errcheck // only the match matters
+			return nil, nil
 		}
 
+		return nil, err
+	}
+
+	if err = checkVMOwner(ctx, vm, vmName, false); err != nil {
 		return nil, err
 	}
 
@@ -646,6 +676,7 @@ func (p *Provisioner) cloneFromTemplate(
 			Disk:      diskLocators,
 		},
 		Config: &types.VirtualMachineConfigSpec{
+			Annotation:  vmOwner(vmName),
 			NumCPUs:     int32(data.CPU),
 			MemoryMB:    int64(data.Memory),
 			ExtraConfig: extraConfigOptions(data, combinedConfigB64),
@@ -658,14 +689,18 @@ func (p *Provisioner) cloneFromTemplate(
 		return nil, fmt.Errorf("failed to clone VM from template: %w", err)
 	}
 
-	if err = task.Wait(ctx); err != nil {
+	info, err := task.WaitForResult(ctx)
+	if err != nil {
 		return nil, fmt.Errorf("VM creation task failed: %w", err)
 	}
 
-	vm, err := finder.VirtualMachine(ctx, path.Join(folder.InventoryPath, vmName))
-	if err != nil {
-		return nil, fmt.Errorf("failed to find newly created VM %q: %w", vmName, err)
+	ref, ok := info.Result.(types.ManagedObjectReference)
+	if !ok || ref.Type != "VirtualMachine" || ref.Value == "" {
+		return nil, fmt.Errorf("clone of %q returned no VM reference", vmName)
 	}
+
+	vm := object.NewVirtualMachine(p.vsphereClient.Client, ref)
+	vm.SetInventoryPath(path.Join(folder.InventoryPath, vmName))
 
 	return vm, nil
 }
@@ -795,14 +830,10 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 
 				vmName := pctx.GetRequestID()
 
-				// Record the VM name and datacenter into the machine state before
-				// touching vSphere. The runner persists state mutations even when
-				// the step returns a retry error, so once the VM exists in vCenter
-				// a later failure in this step (finalize, resize, network) cannot
-				// leave the VM untracked: Deprovision finds it via this state and
-				// treats a missing VM as already removed.
-				pctx.State.TypedSpec().Value.VmName = vmName
-				pctx.State.TypedSpec().Value.Datacenter = data.Datacenter
+				// Save the datacenter for recovery after a lost creation reply.
+				// Only older releases wrote a VM name without its ID.
+				state := pctx.State.TypedSpec().Value
+				state.Datacenter = data.Datacenter
 
 				logger.Info(
 					"creating VM",
@@ -888,8 +919,8 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 
 				// Pick up a VM left behind by an earlier attempt of this step rather than
 				// creating a second one under the same name.
-				vm, err := findExistingVM(ctx, finder, folder, vmName)
-				if err != nil && !errors.Is(err, errVMNotFound) {
+				vm, err := p.vmForCreate(ctx, finder, folder, state.VmMoref, vmName)
+				if err != nil {
 					return provision.NewRetryErrorf(time.Second*10, "failed to look up existing VM %q: %w", vmName, err)
 				}
 
@@ -899,25 +930,25 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 				case data.ImageImport:
 					// Image Factory path: import the image into the image library
 					// once, then deploy it like any library item.
-					item, schematicID, importErr := p.ensureImportedImage(ctx, pctx.GetTalosVersion(), machineImage(pctx, data, logger), logger)
+					itemID, schematicID, importErr := p.ensureImportedImage(ctx, pctx.GetTalosVersion(), machineImage(pctx, data, logger), logger)
 					if importErr != nil {
 						return importErr
 					}
 
 					// The image cleanup keeps every item a machine records here.
-					pctx.State.TypedSpec().Value.TalosVersion = pctx.GetTalosVersion()
-					pctx.State.TypedSpec().Value.SchematicId = schematicID
+					state.TalosVersion = pctx.GetTalosVersion()
+					state.SchematicId = schematicID
 
-					data.ContentLibrary, data.LibraryItem = p.imageLibrary, item
+					data.ContentLibrary, data.LibraryItem = p.imageLibrary, imageItemName(pctx.GetTalosVersion(), schematicID)
 
-					vm, err = p.deployFromContentLibrary(ctx, finder, data, vmName, resourcePool, hostRef, folder, datastore, logger)
+					vm, err = p.deployFromContentLibrary(ctx, finder, data, vmName, resourcePool, hostRef, folder, datastore, itemID, logger)
 					if err != nil {
 						return provision.NewRetryErrorf(time.Second*10, "failed to deploy imported Talos image: %w", err)
 					}
 				case data.LibraryItem != "":
 					// Content Library deploy path: deploy from the OVF item, then apply the
 					// config/cpu/memory/disk that the OVF deploy spec cannot carry cleanly.
-					vm, err = p.deployFromContentLibrary(ctx, finder, data, vmName, resourcePool, hostRef, folder, datastore, logger)
+					vm, err = p.deployFromContentLibrary(ctx, finder, data, vmName, resourcePool, hostRef, folder, datastore, "", logger)
 					if err != nil {
 						return provision.NewRetryErrorf(time.Second*10, "failed to deploy from content library: %w", err)
 					}
@@ -931,7 +962,8 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 				// Record the VM's ID as soon as it exists, so every later step and
 				// deprovisioning act on this exact VM and never on another one that
 				// happens to share its name.
-				pctx.State.TypedSpec().Value.VmMoref = vm.Reference().Value
+				state.VmName = vmName
+				state.VmMoref = vm.Reference().Value
 
 				if err = ensureFirmware(ctx, vm, data, logger); err != nil {
 					return provision.NewRetryErrorf(time.Second*10, "failed to set firmware on VM %q: %w", vmName, err)
@@ -1253,6 +1285,14 @@ func (p *Provisioner) Deprovision(ctx context.Context, logger *zap.Logger, machi
 		}
 
 		return err
+	}
+
+	if state.VmMoref == "" {
+		// Pre-MoRef releases saved the name on its own. New requests
+		// without an ID must prove ownership even after a failed preflight.
+		if err = checkVMOwner(ctx, vm, vmName, state.VmName == vmName); err != nil {
+			return err
+		}
 	}
 
 	logger.Info("found VM", zap.String("name", vmName))

@@ -391,9 +391,12 @@ func (p *Provisioner) assignStaticAddresses(
 			used[addr] = struct{}{}
 		}
 
-		for _, server := range data.Nameservers {
-			if addr, err := parseHostAddr(server); err == nil {
-				used[addr] = struct{}{}
+		// Reserve literal server addresses without resolving NTP hostnames.
+		for _, servers := range [][]string{data.Nameservers, data.TimeServers} {
+			for _, server := range servers {
+				if addr, err := parseHostAddr(server); err == nil {
+					used[addr] = struct{}{}
+				}
 			}
 		}
 

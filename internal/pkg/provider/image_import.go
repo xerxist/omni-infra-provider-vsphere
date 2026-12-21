@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -107,7 +108,7 @@ func imageItemName(talosVersion, schematicID string) string {
 	return fmt.Sprintf("talos-%s-%s-amd64", strings.TrimPrefix(talosVersion, "v"), id)
 }
 
-// ensureImportedImage returns the name of the library item that holds the
+// ensureImportedImage returns the ID of the library item that holds the
 // machine's Talos image in the image library, importing it first when needed,
 // and the image's schematic ID.
 //
@@ -164,7 +165,7 @@ func (p *Provisioner) ensureImportedImage(ctx context.Context, talosVersion stri
 		// machine is about to deploy.
 		p.imageLastUsed[name] = time.Now()
 
-		return name, image.SchematicID, nil
+		return itemID, image.SchematicID, nil
 	}
 
 	if lastFailure == "" && p.imports[itemID].sessionID != "" {
@@ -198,6 +199,28 @@ func (p *Provisioner) ensureImportedImage(ctx context.Context, talosVersion stri
 		"started importing Talos image %q into content library %q", name, p.imageLibrary)
 }
 
+func imageDescription(version, schematicID string) string {
+	return fmt.Sprintf("Talos %s from the Image Factory, schematic %s; %s", version, schematicID, imageItemMarker)
+}
+
+var imageDescriptionPattern = regexp.MustCompile(`^Talos ([0-9A-Za-z.+-]+) from the Image Factory, schematic ([0-9a-f]+); ` + regexp.QuoteMeta(imageItemMarker) + `$`)
+
+// importedSchematic identifies provider OVFs for both reuse and cleanup.
+// The name must agree with the version and schematic in the description.
+// imageItemName accepts versions with and without a leading v.
+func importedSchematic(item library.Item) string {
+	if item.Type != library.ItemTypeOVF || item.Description == nil {
+		return ""
+	}
+
+	parts := imageDescriptionPattern.FindStringSubmatch(*item.Description)
+	if parts == nil || item.Name != imageItemName(parts[1], parts[2]) {
+		return ""
+	}
+
+	return parts[2]
+}
+
 // imageItem returns the ID of the library item for the image, creating the
 // (empty) item when it does not exist.
 func (p *Provisioner) imageItem(ctx context.Context, manager *library.Manager, libraryID, name, talosVersion, schematicID string) (string, error) {
@@ -208,6 +231,15 @@ func (p *Provisioner) imageItem(ctx context.Context, manager *library.Manager, l
 
 	switch len(ids) {
 	case 1:
+		item, getErr := manager.GetLibraryItem(ctx, ids[0])
+		if getErr != nil {
+			return "", fmt.Errorf("failed to read library item %q: %w", name, getErr)
+		}
+
+		if item.LibraryID != libraryID || item.Name != name || importedSchematic(*item) != schematicID {
+			return "", fmt.Errorf("library item %q in %q conflicts with the expected provider OVF for Talos %s, schematic %s; check its type and description", name, p.imageLibrary, talosVersion, schematicID)
+		}
+
 		return ids[0], nil
 	case 0:
 	default:
@@ -215,8 +247,7 @@ func (p *Provisioner) imageItem(ctx context.Context, manager *library.Manager, l
 	}
 
 	// The cleanup only ever deletes items whose description has the marker.
-	description := fmt.Sprintf("Talos %s from the Image Factory, schematic %s; %s",
-		talosVersion, schematicID, imageItemMarker)
+	description := imageDescription(talosVersion, schematicID)
 
 	id, err := manager.CreateLibraryItem(ctx, library.Item{
 		LibraryID:   libraryID,
@@ -237,6 +268,10 @@ func (p *Provisioner) imageItem(ctx context.Context, manager *library.Manager, l
 func (p *Provisioner) importState(ctx context.Context, manager *library.Manager, itemID, name string) (bool, string, error) {
 	if tracked, ok := p.imports[itemID]; ok {
 		session, err := manager.GetLibraryItemUpdateSession(ctx, tracked.sessionID)
+		if err != nil && !rest.IsStatusError(err, http.StatusNotFound) {
+			return false, "", fmt.Errorf("failed to check import of %q: %w", name, err)
+		}
+
 		if err != nil {
 			// The session is gone, for example after vCenter cleaned it up; the
 			// item's files tell whether it finished.
@@ -250,7 +285,7 @@ func (p *Provisioner) importState(ctx context.Context, manager *library.Manager,
 				return false, "", nil
 			case "DONE":
 				delete(p.imports, itemID)
-			default:
+			case "ERROR", "CANCELED", "EXPIRED":
 				delete(p.imports, itemID)
 
 				reason := session.State
@@ -261,6 +296,8 @@ func (p *Provisioner) importState(ctx context.Context, manager *library.Manager,
 				_ = manager.DeleteLibraryItemUpdateSession(ctx, tracked.sessionID) //nolint:errcheck
 
 				return false, fmt.Sprintf("importing %q failed: %s", name, reason), nil
+			default:
+				return false, "", fmt.Errorf("unknown import state %q for %q", session.State, name)
 			}
 		}
 	}

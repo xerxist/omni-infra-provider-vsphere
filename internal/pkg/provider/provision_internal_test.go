@@ -7,8 +7,10 @@ package provider
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/siderolabs/omni/client/pkg/omni/resources/infra"
 	"github.com/vmware/govmomi"
 	"github.com/vmware/govmomi/find"
 	"github.com/vmware/govmomi/object"
@@ -16,7 +18,10 @@ import (
 	"github.com/vmware/govmomi/simulator"
 	"github.com/vmware/govmomi/vim25"
 	"github.com/vmware/govmomi/vim25/mo"
+	"github.com/vmware/govmomi/vim25/types"
 	"go.uber.org/zap/zaptest"
+
+	"github.com/xerxist/omni-infra-provider-vsphere/internal/pkg/provider/resources"
 )
 
 // simEnv is the inventory a createVM-like test needs: a finder scoped to the
@@ -92,41 +97,88 @@ func (env simEnv) clone(ctx context.Context, t *testing.T, data Data, vmName str
 	)
 }
 
-// TestFindExistingVM covers the lookup that makes createVM safe to retry: it must
-// report "nothing there" for a name that was never created, and find the VM once it
-// has been. Getting the first case wrong would strand every provision; getting the
-// second wrong re-clones and fails on a duplicate name, which is the bug this
-// guards against.
-func TestFindExistingVM(t *testing.T) {
+// govmomi's simulator does not copy CloneSpec.Config.Annotation into the
+// cloned VM. Set it explicitly to model the annotation on a deployed VM.
+func annotateVM(ctx context.Context, t *testing.T, vm *object.VirtualMachine, value string) {
+	t.Helper()
+	task, err := vm.Reconfigure(ctx, types.VirtualMachineConfigSpec{Annotation: value})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = task.Wait(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestVMRecovery(t *testing.T) {
 	simulator.Test(func(ctx context.Context, client *vim25.Client) {
 		env := newSimEnv(ctx, t, client)
-
-		vm, err := findExistingVM(ctx, env.finder, env.folder, "not-created-yet")
-		if !errors.Is(err, errVMNotFound) {
-			t.Fatalf("findExistingVM() on a missing VM returned %v, want errVMNotFound", err)
+		p := env.provisioner
+		const name = "test-machine"
+		lookup := func(id string) (*object.VirtualMachine, error) {
+			return p.vmForCreate(ctx, env.finder, env.folder, id, name)
+		}
+		if vm, err := lookup(""); err != nil || vm != nil {
+			t.Fatalf("first attempt = %v, %v", vm, err)
 		}
 
-		if vm != nil {
-			t.Fatalf("findExistingVM() found %q, want nil for a VM that was never created", vm.Name())
-		}
-
-		const vmName = "test-machine"
-
-		if _, err = env.clone(ctx, t, Data{CPU: 2, Memory: 4096}, vmName); err != nil {
-			t.Fatalf("cloneFromTemplate() failed: %v", err)
-		}
-
-		vm, err = findExistingVM(ctx, env.finder, env.folder, vmName)
+		vm, err := env.clone(ctx, t, Data{CPU: 2, Memory: 4096}, name)
 		if err != nil {
-			t.Fatalf("findExistingVM() after the clone returned an error: %v", err)
+			t.Fatal(err)
+		}
+		id := vm.Reference().Value
+		machine := resources.NewMachine("ns", name)
+		state := machine.TypedSpec().Value
+		state.Datacenter = "DC0"
+		remove := func() error { return p.Deprovision(ctx, zaptest.NewLogger(t), machine, infra.NewMachineRequest(name)) }
+
+		for _, annotation := range []string{"ordinary VM", vmOwner("other"), vmOwnerPrefix + "another-provider / " + name} {
+			annotateVM(ctx, t, vm, annotation)
+			if _, err = lookup(""); err == nil || !strings.Contains(err.Error(), "ownership") {
+				t.Fatalf("accepted foreign VM during creation: %v", err)
+			}
+			if err = remove(); err == nil || !strings.Contains(err.Error(), "ownership") {
+				t.Fatalf("foreign VM during deprovision: %v", err)
+			}
+			if _, err = vm.PowerState(ctx); err != nil {
+				t.Fatal(err)
+			}
 		}
 
-		if vm == nil {
-			t.Fatal("findExistingVM() returned nil for a VM that was just cloned")
+		annotateVM(ctx, t, vm, vmOwner(name))
+		if recovered, lookupErr := lookup(""); lookupErr != nil || recovered.Reference() != vm.Reference() {
+			t.Fatalf("marked recovery: %v, %v", recovered, lookupErr)
+		}
+		if err = remove(); err != nil {
+			t.Fatal(err)
+		}
+		replacement, err := env.clone(ctx, t, Data{CPU: 2, Memory: 4096}, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		annotateVM(ctx, t, replacement, vmOwner(name))
+		if found, lookupErr := lookup(id); !errors.Is(lookupErr, errVMNotFound) || found != nil {
+			t.Fatalf("missing recorded ID fell back to replacement: %v, %v", found, lookupErr)
+		}
+		state.VmName, state.VmMoref = name, id
+		if err = remove(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = replacement.PowerState(ctx); err != nil {
+			t.Fatal("replacement was removed", err)
 		}
 
-		if vm.Name() != vmName {
-			t.Errorf("findExistingVM() = %q, want %q", vm.Name(), vmName)
+		state.VmMoref = ""
+		annotateVM(ctx, t, replacement, vmOwner("other"))
+		if err = remove(); err == nil {
+			t.Fatal("legacy recovery ignored a conflicting marker")
+		}
+		annotateVM(ctx, t, replacement, "old template notes")
+		if err = remove(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = p.findProvisionedVM(ctx, replacement.Reference().Value, "DC0", name); !errors.Is(err, errVMNotFound) {
+			t.Fatalf("legacy VM still present: %v", err)
 		}
 	})
 }

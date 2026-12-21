@@ -35,6 +35,7 @@ func (p *Provisioner) deployFromContentLibrary(
 	hostRef *types.ManagedObjectReference,
 	folder *object.Folder,
 	datastore *object.Datastore,
+	itemID string,
 	logger *zap.Logger,
 ) (*object.VirtualMachine, error) {
 	// The Content Library deploy uses the vAPI (REST), which needs its own
@@ -46,27 +47,32 @@ func (p *Provisioner) deployFromContentLibrary(
 
 	defer logoutREST(ctx, rc, logger)
 
-	libMgr := library.NewManager(rc)
+	// Imported images already have a validated ID. A second name lookup
+	// could silently substitute another item between validation and deploy.
+	if itemID == "" {
+		libMgr := library.NewManager(rc)
 
-	lib, err := libMgr.GetLibraryByName(ctx, data.ContentLibrary)
-	if err != nil {
-		return nil, fmt.Errorf("failed to find content library %q: %w", data.ContentLibrary, err)
+		lib, err := libMgr.GetLibraryByName(ctx, data.ContentLibrary)
+		if err != nil {
+			return nil, fmt.Errorf("failed to find content library %q: %w", data.ContentLibrary, err)
+		}
+
+		itemIDs, err := libMgr.FindLibraryItems(ctx, library.FindItem{LibraryID: lib.ID, Name: data.LibraryItem})
+		if err != nil {
+			return nil, fmt.Errorf("failed to find library item %q in %q: %w", data.LibraryItem, data.ContentLibrary, err)
+		}
+
+		if len(itemIDs) != 1 {
+			return nil, fmt.Errorf("expected exactly one library item named %q in %q, found %d", data.LibraryItem, data.ContentLibrary, len(itemIDs))
+		}
+
+		itemID = itemIDs[0]
 	}
-
-	itemIDs, err := libMgr.FindLibraryItems(ctx, library.FindItem{LibraryID: lib.ID, Name: data.LibraryItem})
-	if err != nil {
-		return nil, fmt.Errorf("failed to find library item %q in %q: %w", data.LibraryItem, data.ContentLibrary, err)
-	}
-
-	if len(itemIDs) != 1 {
-		return nil, fmt.Errorf("expected exactly one library item named %q in %q, found %d", data.LibraryItem, data.ContentLibrary, len(itemIDs))
-	}
-
-	itemID := itemIDs[0]
 
 	resourcePoolID := resourcePool.Reference().Value
 
 	deploySpec := vcenter.DeploymentSpec{
+		Annotation:          vmOwner(vmName),
 		Name:                vmName,
 		AcceptAllEULA:       true,
 		DefaultDatastoreID:  datastore.Reference().Value,
@@ -143,11 +149,13 @@ func (p *Provisioner) deployFromContentLibrary(
 		return nil, fmt.Errorf("failed to deploy library item %q: %w", data.LibraryItem, err)
 	}
 
-	if ref == nil {
+	if ref == nil || ref.Type != "VirtualMachine" || ref.Value == "" {
 		return nil, fmt.Errorf("content library deploy of %q returned no VM reference", data.LibraryItem)
 	}
 
-	return object.NewVirtualMachine(p.vsphereClient.Client, *ref), nil
+	vm := object.NewVirtualMachine(p.vsphereClient.Client, *ref)
+	vm.SetInventoryPath(vmName)
+	return vm, nil
 }
 
 // finalizeVM applies the settings an OVF deploy does not cover: the Talos

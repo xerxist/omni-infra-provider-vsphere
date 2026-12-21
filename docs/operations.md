@@ -26,7 +26,10 @@ The check only reads, so it does not prove that the vCenter user may clone, reco
 
 ## VM tracking
 
-As soon as a VM is created, the provider stores its vCenter ID (managed object reference, such as `vm-1234`) with the machine in Omni.
-Later steps and deprovisioning look the VM up by that ID and also check that its name still matches, so they never act on another VM with the same name, for example one in a different folder.
-If the VM is already gone, deprovisioning treats it as deleted; if it was renamed in vCenter, the provider stops with an error rather than guess.
-Machines created by a release before v1.0.2 have no stored ID and are still found by name.
+The provider sets the VM's Notes field (annotation) to `Omni vSphere provider: <provider ID> / <machine request ID>` when cloning a template or deploying an OVF.
+It saves the VM's vCenter ID (managed object reference, such as `vm-1234`) and name together in Omni.
+
+- Once the ID is recorded, creation retries, later steps and deprovisioning look up that ID and check the VM name. Moving the VM to a different folder preserves this association.
+- If the recorded VM disappears, creation retries stop with an error and deprovisioning treats it as removed. A renamed VM also causes an error. The provider never switches to another VM at the original path.
+- If vCenter created the VM but the provider lost the reply before recording its ID, recovery by name requires the matching annotation. Leave Notes intact during provisioning. If the marker conflicts, check the VM and request in vCenter and Omni before resolving the name conflict.
+- Legacy machines with a recorded name but no ID can still be deprovisioned by name without a marker. A conflicting provider marker blocks removal.

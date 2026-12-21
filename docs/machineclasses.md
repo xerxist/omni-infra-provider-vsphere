@@ -71,7 +71,7 @@ machine class does not match vCenter: datastore "ssd-01" not found; available: n
 - The placement fields must agree: a `host` must belong to the cluster or standalone host of the resource pool, and a `resource_pool` must belong to `cluster` when both are set.
 - The cluster or standalone host behind the resource pool must have at least one usable host: connected, powered on and not in maintenance mode.
   With `host` set, only that host counts.
-- The datastore and networks (including those of `additional_nics`) must be reachable from at least one usable host there, and every PCI device (by label, name, ID or address) must be offered by one of them.
+- At least one usable host must reach the datastore and all networks (including `additional_nics`) and offer all requested PCI devices together. Repeated dynamic selectors need distinct devices on that host.
 - A datastore with less free space than `disk_size` plus `additional_disks` is only logged as a warning, since thin provisioning may still fit the disks.
 - The provider's vCenter user must hold the privileges it needs to build the VM, on the objects it uses; see [vCenter privileges](vcenter-privileges.md).
   When vCenter cannot answer the check, for example because the user lacks System → Read, the provider logs a warning and goes on; vCenter still enforces every privilege when the VM is built.
@@ -95,7 +95,7 @@ Without `host`, vCenter picks the host within the cluster; this provider does no
 A pinned VM stays on its host only as long as nothing moves it: with DRS in fully automated mode, vCenter may migrate it later.
 A machine class with `host` set puts every VM of the machine set on one host, so use it for single-node setups or for hardware such as a GPU that only one host has.
 
-With `datastore: auto`, the provider picks the datastore with the most free space among the ones that are accessible, not in maintenance mode, and mounted on a usable host of the target (or on the pinned host).
+With `datastore: auto`, the provider picks the datastore with the most free space among the ones that are accessible, not in maintenance mode, and mounted on a usable host that meets the network and PCI requirements. With `host` set, only that host counts.
 The choice is made for each VM when it is created, so the VMs of one machine set may land on different datastores.
 A datastore cluster (Storage DRS) is not used as such; its member datastores are candidates like any other.
 
@@ -184,7 +184,7 @@ Each new machine gets the lowest address of the pool, in the order listed, that 
 
 - by another machine of this provider, including one that is still being created;
 - by a VM in the same datacenter that reports it through VMware Tools (VMs the vCenter user cannot see, and other devices on the network, are not checked: leave their addresses out of the pool);
-- by a gateway or DNS server of the machine class, or the network and broadcast address of an IPv4 subnet.
+- by a gateway, DNS server or literal NTP server address of the machine class, or the network and broadcast address of an IPv4 subnet. NTP hostnames are not resolved during allocation.
 
 A machine keeps its addresses for its lifetime; they return to the pool when Omni removes the machine.
 When the pool is used up, the machine waits and the provider tries again every 30 seconds.

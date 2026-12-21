@@ -250,10 +250,10 @@ func TestEnsureImportedImage(t *testing.T) {
 			t.Fatalf("first call = %v, want a retry error for the started import", err)
 		}
 
-		var name string
+		var itemID string
 
 		for range 50 {
-			if name, _, err = p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t)); err == nil {
+			if itemID, _, err = p.ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t)); err == nil {
 				break
 			}
 
@@ -264,8 +264,8 @@ func TestEnsureImportedImage(t *testing.T) {
 			time.Sleep(100 * time.Millisecond)
 		}
 
-		if err != nil || name != want {
-			t.Fatalf("ensureImportedImage() = %q, %v; want %q", name, err, want)
+		if err != nil {
+			t.Fatal(err)
 		}
 
 		lib, err := manager.GetLibraryByName(ctx, "talos-images")
@@ -274,7 +274,7 @@ func TestEnsureImportedImage(t *testing.T) {
 		}
 
 		ids, err := manager.FindLibraryItems(ctx, library.FindItem{LibraryID: lib.ID, Name: want})
-		if err != nil || len(ids) != 1 {
+		if err != nil || len(ids) != 1 || ids[0] != itemID {
 			t.Fatalf("library items named %q: %v, %v", want, ids, err)
 		}
 
@@ -284,8 +284,27 @@ func TestEnsureImportedImage(t *testing.T) {
 		}
 
 		// A second machine with the same image reuses the item at once.
-		if name, _, err = freshProvisioner(p, "talos-images").ensureImportedImage(ctx, "1.12.0", media, zaptest.NewLogger(t)); err != nil || name != want {
-			t.Fatalf("reuse = %q, %v", name, err)
+		if reused, _, reuseErr := freshProvisioner(p, "talos-images").ensureImportedImage(ctx, "v1.12.0", media, zaptest.NewLogger(t)); reuseErr != nil || reused != itemID {
+			t.Fatalf("reuse = %q, %v", reused, reuseErr)
+		}
+
+		// A matching short name must not authorize use of another schematic.
+		if _, err = p.imageItem(ctx, manager, lib.ID, want, "1.12.0", testSchematicID[:16]+"ffff"); err == nil || !strings.Contains(err.Error(), "conflicts") {
+			t.Fatalf("mismatched full schematic ID: %v", err)
+		}
+
+		for _, tc := range []struct{ version, kind, description string }{
+			{"1.12.1", library.ItemTypeOVF, "uploaded by hand"},
+			{"1.12.2", "iso", imageDescription("1.12.2", testSchematicID)},
+			{"1.12.3", library.ItemTypeOVF, imageDescription("1.12.4", testSchematicID)},
+		} {
+			name := imageItemName(tc.version, testSchematicID)
+			if _, err = manager.CreateLibraryItem(ctx, library.Item{LibraryID: lib.ID, Name: name, Type: tc.kind, Description: &tc.description}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = p.imageItem(ctx, manager, lib.ID, name, tc.version, testSchematicID); err == nil || !strings.Contains(err.Error(), "conflicts") {
+				t.Fatalf("expected metadata conflict for %q, got %v", name, err)
+			}
 		}
 
 		if calls < 3 {

@@ -35,11 +35,12 @@ func TestDeletableImage(t *testing.T) {
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	old := now.Add(-48 * time.Hour)
 	recent := now.Add(-time.Hour)
-	marker := "Talos 1.12.0 from the Image Factory, schematic x; " + imageItemMarker
+	marker := imageDescription("1.12.0", testSchematicID)
+	mismatch := imageDescription("1.12.1", testSchematicID)
 	foreign := "uploaded by hand"
 
 	item := func(name string, description *string, created *time.Time) library.Item {
-		return library.Item{ID: "id-" + name, Name: name, Description: description, CreationTime: created}
+		return library.Item{ID: "id-" + name, Name: name, Type: library.ItemTypeOVF, Description: description, CreationTime: created}
 	}
 
 	const name = "talos-1.12.0-0123456789abcdef-amd64"
@@ -61,6 +62,8 @@ func TestDeletableImage(t *testing.T) {
 		{name: "being imported", item: item(name, &marker, &old), import_: true},
 		{name: "not made by the provider", item: item(name, &foreign, &old)},
 		{name: "no description", item: item(name, nil, &old)},
+		{name: "metadata mismatch", item: item(name, &mismatch, &old)},
+		{name: "wrong type", item: library.Item{Name: name, Type: "iso", Description: &marker, CreationTime: &old}},
 		{name: "name not from the provider", item: item("talos-template", &marker, &old)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -152,7 +155,9 @@ func TestCleanupImages(t *testing.T) {
 
 		p.SetImageLibrary("talos-images")
 
-		marked := "Talos from the Image Factory; " + imageItemMarker
+		unusedDesc := imageDescription("1.11.0", "aaaaaaaaaaaaaaaa")
+		usedDesc := imageDescription("v1.12.0", "bbbbbbbbbbbbbbbb0000")
+		fetchedDesc := imageDescription("1.12.1", "cccccccccccccccc")
 		foreign := "uploaded by hand"
 
 		const (
@@ -164,7 +169,7 @@ func TestCleanupImages(t *testing.T) {
 		)
 
 		for name, description := range map[string]*string{
-			unused: &marked, used: &marked, fetched: &marked, byHand: &foreign, template: &marked,
+			unused: &unusedDesc, used: &usedDesc, fetched: &fetchedDesc, byHand: &foreign, template: &unusedDesc,
 		} {
 			if _, err = manager.CreateLibraryItem(ctx, library.Item{
 				LibraryID: libraryID, Name: name, Type: library.ItemTypeOVF, Description: description,
@@ -172,6 +177,13 @@ func TestCleanupImages(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+
+		// A cancelled request left a tracked session that vCenter has since removed.
+		ids, err := manager.FindLibraryItems(ctx, library.FindItem{LibraryID: libraryID, Name: unused})
+		if err != nil || len(ids) != 1 {
+			t.Fatalf("find abandoned import: %v, %v", ids, err)
+		}
+		p.imports[ids[0]] = importedSession{sessionID: "gone", itemName: unused}
 
 		// A machine just got this item and may still be deploying from it.
 		p.imageLastUsed[fetched] = time.Now()
@@ -232,4 +244,21 @@ func sorted(s []string) []string {
 	slices.Sort(s)
 
 	return s
+}
+
+func TestReconcileImports(t *testing.T) {
+	t.Parallel()
+	p := NewProvisioner(nil, zaptest.NewLogger(t), nil)
+	for _, state := range []string{"ACTIVE", "DONE", "CANCELED", "ERROR", "EXPIRED", "UNKNOWN", "timeout"} {
+		p.imports[state] = importedSession{sessionID: state}
+	}
+	p.reconcileImports(t.Context(), func(_ context.Context, id string) (*library.Session, error) {
+		if id == "timeout" {
+			return nil, context.DeadlineExceeded
+		}
+		return &library.Session{State: id}, nil
+	}, zaptest.NewLogger(t))
+	if len(p.imports) != 3 || p.imports["ACTIVE"].sessionID == "" || p.imports["UNKNOWN"].sessionID == "" || p.imports["timeout"].sessionID == "" {
+		t.Errorf("expected active and uncertain imports only, got %v", p.imports)
+	}
 }

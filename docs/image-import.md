@@ -13,6 +13,9 @@ The join settings are not part of the image; the provider passes them through gu
 The provider imports each image once, as an OVF item named `talos-<version>-<image ID>-amd64` in the content library set under `imageImport.contentLibrary` in the provider config.
 Later machines with the same Talos version and extensions reuse that item; the first one waits while vCenter imports the image, which takes a few minutes.
 
+Before reusing an item, the provider checks the OVF type, name, provider marker, Talos version and full schematic ID in its description. It deploys the validated item by ID.
+If another item has the expected name but conflicting metadata, the provider reports the conflict. Check the item in vCenter and rename it if it belongs to another purpose. Keep the provider-generated descriptions intact.
+
 Imported images that no machine uses any more are deleted automatically, see [Cleaning up imported images](#cleaning-up-imported-images).
 
 Before you use it:
@@ -35,8 +38,8 @@ A machine uses the item it was created from; the provider records its Talos vers
 To stay on the safe side, an item is kept when:
 
 - it was created less than a day ago, or a machine got it from the provider in the last 6 hours;
-- it is still being imported;
-- the provider did not create it: only items named `talos-<version>-<image ID>-amd64` with the provider's note in their description are ever deleted, so templates and other items you keep in the same library are left alone;
+- its tracked import is active or vCenter cannot confirm the session status. Cleanup checks tracked sessions even after a machine request is cancelled, so finished and expired sessions no longer protect unused items;
+- the provider did not create it: only OVF items whose names match the version and schematic in the provider-generated description are ever deleted, so templates and other items you keep in the same library are left alone;
 - the provider cannot list its machines from Omni; then nothing is deleted.
 
 A machine upgraded to a newer Talos version in Omni keeps the item it was created from, so the old item stays until the machine is replaced.
