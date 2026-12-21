@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1754" viewBox="0 0 960 1754" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>Illustration of the Omni MachineClass form for the vsphere provider</title>
+<rect width="960" height="1754" fill="#121216"/>
+<text x="32" y="44" font-size="18" fill="#e8e8ea" font-weight="600" text-anchor="start">Create Machine Class</text>
+<text x="928" y="44" font-size="11" fill="#5f5f68" font-weight="400" text-anchor="end">Illustration generated from schema.json</text>
+<text x="32" y="84" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Infrastructure Provider</text>
+<text x="212" y="84" font-size="13" fill="#e8e8ea" font-weight="600" text-anchor="start">vsphere</text>
+<rect x="32" y="110" width="896" height="1624" rx="5" fill="#1a1a1f" stroke="#2c2c33" stroke-width="1"/>
+<text x="48" y="136" font-size="14" fill="#e8e8ea" font-weight="600" text-anchor="start">Provider Data</text>
+<text x="48" y="176" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Placement: Datacenter *</text>
+<circle cx="209.20000000000002" cy="172" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="209.20000000000002" y="176" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="158" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<text x="662" y="177" font-size="13" fill="#e8e8ea" font-weight="400" text-anchor="start">Datacenter</text>
+<path d="M892 170 L896 174 L900 170" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="194" x2="912" y2="194" stroke="#2c2c33"/>
+<text x="48" y="220" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Placement: Cluster</text>
+<circle cx="177.2" cy="216" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="177.2" y="220" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="202" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<path d="M892 214 L896 218 L900 214" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="238" x2="912" y2="238" stroke="#2c2c33"/>
+<text x="48" y="264" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Placement: Host</text>
+<circle cx="158.0" cy="260" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="158.0" y="264" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="246" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<path d="M892 258 L896 262 L900 258" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="282" x2="912" y2="282" stroke="#2c2c33"/>
+<text x="48" y="308" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Placement: Resource pool</text>
+<circle cx="215.60000000000002" cy="304" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="215.60000000000002" y="308" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="290" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<text x="662" y="309" font-size="13" fill="#e8e8ea" font-weight="400" text-anchor="start">pool1</text>
+<path d="M892 302 L896 306 L900 302" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="326" x2="912" y2="326" stroke="#2c2c33"/>
+<text x="48" y="352" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Placement: Folder</text>
+<circle cx="170.8" cy="348" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="170.8" y="352" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="334" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<path d="M892 346 L896 350 L900 346" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="370" x2="912" y2="370" stroke="#2c2c33"/>
+<text x="48" y="396" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Placement: Folder per cluster</text>
+<circle cx="247.60000000000002" cy="392" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="247.60000000000002" y="396" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="872" y="382" width="36" height="20" rx="10" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<circle cx="882" cy="392" r="7" fill="#e8e8ea"/>
+<line x1="48" y1="414" x2="912" y2="414" stroke="#2c2c33"/>
+<text x="48" y="440" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Placement: Datastore *</text>
+<circle cx="202.8" cy="436" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="202.8" y="440" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="422" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<text x="662" y="441" font-size="13" fill="#e8e8ea" font-weight="400" text-anchor="start">datastore1</text>
+<path d="M892 434 L896 438 L900 434" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="458" x2="912" y2="458" stroke="#2c2c33"/>
+<text x="48" y="484" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Placement: Storage policy</text>
+<circle cx="222.0" cy="480" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="222.0" y="484" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="466" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<path d="M892 478 L896 482 L900 478" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="502" x2="912" y2="502" stroke="#2c2c33"/>
+<rect x="48" y="510" width="864" height="44" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<rect x="54" y="502" width="333" height="16" fill="#1a1a1f"/>
+<text x="59" y="514" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Placement: vCenter tags, as name or category/name</text>
+<rect x="60" y="522" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<text x="88" y="537" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
+<text x="48" y="592" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Import from Image Factory</text>
+<circle cx="266.8" cy="588" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="266.8" y="592" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="872" y="578" width="36" height="20" rx="10" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<circle cx="882" cy="588" r="7" fill="#e8e8ea"/>
+<line x1="48" y1="610" x2="912" y2="610" stroke="#2c2c33"/>
+<rect x="48" y="618" width="864" height="44" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<rect x="54" y="610" width="333" height="16" fill="#1a1a1f"/>
+<text x="59" y="622" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Image: Extensions, such as siderolabs/iscsi-tools</text>
+<rect x="60" y="630" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<text x="88" y="645" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
+<text x="48" y="700" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Template</text>
+<circle cx="158.0" cy="696" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="158.0" y="700" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="682" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<text x="662" y="701" font-size="13" fill="#e8e8ea" font-weight="400" text-anchor="start">talos-template</text>
+<path d="M892 694 L896 698 L900 694" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="718" x2="912" y2="718" stroke="#2c2c33"/>
+<text x="48" y="744" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Content library</text>
+<circle cx="202.8" cy="740" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="202.8" y="744" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="726" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<path d="M892 738 L896 742 L900 738" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="762" x2="912" y2="762" stroke="#2c2c33"/>
+<text x="48" y="788" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Library item</text>
+<circle cx="183.60000000000002" cy="784" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="183.60000000000002" y="788" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="770" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<path d="M892 782 L896 786 L900 782" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="806" x2="912" y2="806" stroke="#2c2c33"/>
+<text x="48" y="832" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Hardware: CPUs *</text>
+<rect x="652" y="814" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<text x="662" y="833" font-size="13" fill="#e8e8ea" font-weight="400" text-anchor="start">2</text>
+<line x1="48" y1="850" x2="912" y2="850" stroke="#2c2c33"/>
+<text x="48" y="876" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Hardware: Memory (MiB) *</text>
+<circle cx="215.60000000000002" cy="872" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="215.60000000000002" y="876" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="858" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<text x="662" y="877" font-size="13" fill="#e8e8ea" font-weight="400" text-anchor="start">4096</text>
+<line x1="48" y1="894" x2="912" y2="894" stroke="#2c2c33"/>
+<text x="48" y="920" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Hardware: Boot disk (GiB) *</text>
+<circle cx="234.8" cy="916" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="234.8" y="920" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="902" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<text x="662" y="921" font-size="13" fill="#e8e8ea" font-weight="400" text-anchor="start">10</text>
+<line x1="48" y1="938" x2="912" y2="938" stroke="#2c2c33"/>
+<text x="48" y="964" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Hardware: Firmware</text>
+<circle cx="177.2" cy="960" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="177.2" y="964" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="946" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<path d="M892 958 L896 962 L900 958" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="982" x2="912" y2="982" stroke="#2c2c33"/>
+<rect x="48" y="990" width="864" height="44" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<rect x="54" y="982" width="267" height="16" fill="#1a1a1f"/>
+<text x="59" y="994" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Hardware: Additional disks, size in GiB</text>
+<rect x="60" y="1002" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<text x="88" y="1017" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
+<rect x="48" y="1054" width="864" height="44" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<rect x="54" y="1046" width="479" height="16" fill="#1a1a1f"/>
+<text x="59" y="1058" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Hardware: PCI devices, by label, name, vendor and device ID, or address</text>
+<rect x="60" y="1066" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<text x="88" y="1081" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
+<rect x="48" y="1118" width="864" height="44" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<rect x="54" y="1110" width="320" height="16" fill="#1a1a1f"/>
+<text x="59" y="1122" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Hardware: Advanced parameters, as key and value</text>
+<rect x="60" y="1130" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<text x="88" y="1145" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
+<text x="48" y="1200" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Network: Network *</text>
+<circle cx="177.2" cy="1196" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="177.2" y="1200" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="1182" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<text x="662" y="1201" font-size="13" fill="#e8e8ea" font-weight="400" text-anchor="start">VM Network</text>
+<path d="M892 1194 L896 1198 L900 1194" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="48" y1="1218" x2="912" y2="1218" stroke="#2c2c33"/>
+<rect x="48" y="1226" width="864" height="176" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<rect x="54" y="1218" width="129" height="16" fill="#1a1a1f"/>
+<text x="59" y="1230" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Network: Static IP</text>
+<rect x="64" y="1254" width="832" height="44" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<rect x="70" y="1246" width="426" height="16" fill="#1a1a1f"/>
+<text x="75" y="1258" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Addresses to hand out, such as 10.0.0.50-10.0.0.90 or 10.0.0.95</text>
+<rect x="76" y="1266" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<text x="104" y="1281" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
+<text x="64" y="1336" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Subnet prefix length, such as 24</text>
+<circle cx="282.8" cy="1332" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="282.8" y="1336" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="636" y="1318" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<line x1="64" y1="1354" x2="896" y2="1354" stroke="#2c2c33"/>
+<text x="64" y="1380" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Gateway, such as 10.0.0.1</text>
+<circle cx="238.0" cy="1376" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="238.0" y="1380" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="636" y="1362" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<line x1="64" y1="1398" x2="896" y2="1398" stroke="#2c2c33"/>
+<rect x="48" y="1422" width="864" height="44" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<rect x="54" y="1414" width="386" height="16" fill="#1a1a1f"/>
+<text x="59" y="1426" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Network: Additional network adapters, after the first one</text>
+<rect x="60" y="1434" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<text x="88" y="1449" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
+<rect x="48" y="1486" width="864" height="44" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<rect x="54" y="1478" width="267" height="16" fill="#1a1a1f"/>
+<text x="59" y="1490" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Network: DNS servers, such as 10.0.10.2</text>
+<rect x="60" y="1498" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<text x="88" y="1513" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
+<rect x="48" y="1550" width="864" height="44" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<rect x="54" y="1542" width="327" height="16" fill="#1a1a1f"/>
+<text x="59" y="1554" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Network: DNS search domains, such as example.com</text>
+<rect x="60" y="1562" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<text x="88" y="1577" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
+<rect x="48" y="1614" width="864" height="44" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<rect x="54" y="1606" width="439" height="16" fill="#1a1a1f"/>
+<text x="59" y="1618" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Network: Time servers (NTP), such as ntp.example.com or 10.0.10.3</text>
+<rect x="60" y="1626" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
+<text x="88" y="1641" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
+<text x="48" y="1696" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Talos: Trusted CA certificates</text>
+<circle cx="254.0" cy="1692" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="254.0" y="1696" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<rect x="652" y="1678" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
+<line x1="48" y1="1714" x2="912" y2="1714" stroke="#2c2c33"/>
+</svg>

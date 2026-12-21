@@ -1,5 +1,5 @@
 # Deploy with: kubectl apply -k deploy/kubernetes
-# Before that, create the ignored inputs next to this file (see the README):
+# Before that, create the ignored inputs next to this file (see docs/quickstart.md):
 #   config.yaml                       provider config, from deploy/examples/config.yaml
 #   provider.env                      settings, from provider.env.example
 #   secrets/omni-service-account-key  the key Omni shows when you create the provider
