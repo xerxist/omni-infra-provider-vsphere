@@ -16,6 +16,18 @@ with the values of the example machine class. The fields with an arrow are dropd
 filled with the names in vCenter (see [Machine class form](#machine-class-form)).
 Layout and styling in your Omni version may differ.*
 
+## Choosing an image source
+
+Choose exactly one source. Omni displays all the fields together. When switching sources, use **Clear selection** in the image dropdowns to remove earlier choices.
+
+| Source | Import from Image Factory | Template | Content library and Library item |
+| --- | --- | --- | --- |
+| Image Factory | On | Empty | Both empty |
+| VM template | Off | Select a template | Both empty |
+| Existing OVF | Off | Empty | Select both |
+
+Import uses the library in the provider configuration. Only import accepts `initial_extensions`. Conflicting selections fail validation before VM creation.
+
 ## Machine class provider data
 
 The `providerdata` block of the machine class accepts the following fields:

@@ -299,8 +299,40 @@ func (o *object) setEnum(fieldPath []string, values []string) error {
 	return o.update(fieldPath, func(schema *object) error {
 		list := slices.Clone(values)
 		slices.Sort(list)
+		list = slices.Compact(list)
 
-		raw, err := json.Marshal(slices.Compact(list))
+		// Omni renders titled oneOf constants as a dropdown. Use a visible
+		// label for the empty string so switching sources clears old values.
+		switch fieldPath[0] {
+		case "template", "content_library", "library_item":
+			type option struct {
+				Title string `json:"title"`
+				Value string `json:"const"`
+			}
+
+			clearLabel := "Clear selection"
+			for slices.Contains(list, clearLabel) {
+				clearLabel += " (empty)"
+			}
+
+			options := []option{{Title: clearLabel}}
+			for _, name := range list {
+				if name != "" {
+					options = append(options, option{Title: name, Value: name})
+				}
+			}
+
+			raw, err := json.Marshal(options)
+			if err != nil {
+				return err
+			}
+
+			schema.set("oneOf", raw)
+
+			return nil
+		}
+
+		raw, err := json.Marshal(list)
 		if err != nil {
 			return err
 		}

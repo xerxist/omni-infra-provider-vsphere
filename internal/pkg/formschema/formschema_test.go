@@ -145,9 +145,6 @@ func TestBuild(t *testing.T) {
 		{"network", []string{"VLAN10"}},
 		{"additional_nics.items.network", []string{"VLAN10"}},
 		{"folder", []string{"/DC0/vm", "/DC0/vm/talos", "talos", "vm"}},
-		{"template", []string{"talos-1.12"}},
-		{"content_library", []string{"talos"}},
-		{"library_item", []string{"talos-1.12-ova"}},
 		{"storage_policy", []string{"gold"}},
 		{"tags.items", []string{"backup/daily", "daily", "env/prod", "team/prod"}},
 		{"pci_devices.items.label", []string{"training"}},
@@ -158,6 +155,21 @@ func TestBuild(t *testing.T) {
 	} {
 		if got := enum(t, schema, tc.field); !slices.Equal(got, tc.want) {
 			t.Errorf("enum of %s = %q, want %q", tc.field, got, tc.want)
+		}
+	}
+
+	for field, name := range map[string]string{
+		"template": "talos-1.12", "content_library": "talos", "library_item": "talos-1.12-ova",
+	} {
+		options, ok := property(t, schema, field)["oneOf"].([]any)
+		if !ok || len(options) != 2 {
+			t.Fatalf("%s options = %v", field, options)
+		}
+		for i, want := range []string{"", name} {
+			opt, ok := options[i].(map[string]any)
+			if !ok || opt["const"] != want || (i == 0 && opt["title"] != "Clear selection") || (i == 1 && opt["title"] != name) {
+				t.Errorf("%s option %d = %v", field, i, opt)
+			}
 		}
 	}
 
@@ -314,6 +326,66 @@ func TestBuildValidation(t *testing.T) {
 		if (err == nil) != tc.ok {
 			t.Errorf("%s: Validate() = %v, want ok=%v", tc.name, err, tc.ok)
 		}
+	}
+}
+
+// TestImageSources exercises every combination with and without dropdowns.
+// Clearing a selection writes an empty string. An untouched field is absent.
+func TestImageSources(t *testing.T) {
+	t.Parallel()
+	base := baseSchema(t)
+	filled, err := formschema.Build(base, snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for mode, schema := range map[string]string{"text": base, "dropdown": filled} {
+		t.Run(mode, func(t *testing.T) {
+			doc, err := jsonschema.UnmarshalJSON(strings.NewReader(schema))
+			if err != nil {
+				t.Fatal(err)
+			}
+			compiler := jsonschema.NewCompiler()
+			if err = compiler.AddResource("schema.json", doc); err != nil {
+				t.Fatal(err)
+			}
+			compiled, err := compiler.Compile("schema.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for mask := range 32 {
+				imported, template := mask&1 != 0, mask&2 != 0
+				library, item, extensions := mask&4 != 0, mask&8 != 0, mask&16 != 0
+				want := (imported && !template && !library && !item) ||
+					(!imported && !extensions && ((template && !library && !item) || (!template && library && item)))
+				for _, cleared := range []bool{false, true} {
+					data := map[string]any{"cpu": 2, "memory": 4096, "disk_size": 20, "datacenter": "DC0", "network": "VLAN10", "cluster": "prod", "datastore": "auto"}
+					if cleared {
+						data["template"], data["content_library"], data["library_item"] = "", "", ""
+						data["image_import"], data["initial_extensions"] = false, []any{}
+					}
+					if imported {
+						data["image_import"] = true
+					}
+					if template {
+						data["template"] = "talos-1.12"
+					}
+					if library {
+						data["content_library"] = "talos"
+					}
+					if item {
+						data["library_item"] = "talos-1.12-ova"
+					}
+					if extensions {
+						data["initial_extensions"] = []any{"siderolabs/iscsi-tools"}
+					}
+					if err := compiled.Validate(data); (err == nil) != want {
+						t.Errorf("data %v: want valid=%v, got %v", data, want, err)
+					}
+				}
+			}
+		})
 	}
 }
 

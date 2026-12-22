@@ -51,12 +51,12 @@
       "description": "vCenter tags to attach to the VM (optional). Each entry is a tag name, or \"category/name\" when the tag name exists in multiple categories. Tags must already exist in vCenter."
     },
     "image_import": {
-      "title": "Image: Import from Image Factory",
+      "title": "Image: Import from Image Factory (no template or library selection)",
       "type": "boolean",
-      "description": "Take the Talos image from the Image Factory instead of template or content_library: the provider imports it into the content library set in its config, once per Talos version and extension set, and reuses it. Leave template, content_library and library_item empty."
+      "description": "Choose one image source. Enable import to use the Image Factory and the provider’s configured library. Clear Template, Content library and Library item. With import off, choose either a template or both library fields."
     },
     "initial_extensions": {
-      "title": "Image: Extensions, such as siderolabs/iscsi-tools",
+      "title": "Image: Extensions for import only, such as siderolabs/iscsi-tools",
       "type": "array",
       "items": {
         "type": "string",
@@ -65,19 +65,19 @@
       "description": "Official Talos extensions such as siderolabs/iscsi-tools, added to the extensions Omni asks for (requires image_import). VMware Tools (siderolabs/vmtoolsd-guest-agent) are always added. Applies to new machines only; change extensions of existing machines in Omni."
     },
     "template": {
-      "title": "Image: Template",
+      "title": "Image: Template (import off, no library)",
       "type": "string",
-      "description": "VM template name to clone from"
+      "description": "Clone this VM template. Turn off import and clear both library fields."
     },
     "content_library": {
-      "title": "Image: Content library",
+      "title": "Image: Content library (import off, no template)",
       "type": "string",
-      "description": "content library name"
+      "description": "For an existing OVF, select both Content library and Library item. Turn off import and clear Template."
     },
     "library_item": {
-      "title": "Image: Library item",
+      "title": "Image: Library item (required with content library)",
       "type": "string",
-      "description": "OVF item name in the content library"
+      "description": "Choose the OVF from the selected content library. Leave empty when importing or cloning a template."
     },
     "cpu": {
       "title": "Hardware: CPUs",
@@ -368,32 +368,42 @@
     "network",
     "datacenter"
   ],
-  "dependentRequired": {
-    "initial_extensions": [
-      "image_import"
-    ]
+  "if": {
+    "required": ["image_import"],
+    "properties": {
+      "image_import": { "const": true }
+    }
   },
-  "oneOf": [
-    {
-      "required": [
-        "template"
-      ]
+  "then": {
+    "properties": {
+      "template": { "maxLength": 0 },
+      "content_library": { "maxLength": 0 },
+      "library_item": { "maxLength": 0 }
+    }
+  },
+  "else": {
+    "properties": {
+      "initial_extensions": { "maxItems": 0 }
     },
-    {
-      "required": [
-        "content_library",
-        "library_item"
-      ]
-    },
-    {
-      "required": [
-        "image_import"
-      ],
+    "if": {
       "properties": {
-        "image_import": {
-          "const": true
-        }
+        "content_library": { "maxLength": 0 },
+        "library_item": { "maxLength": 0 }
+      }
+    },
+    "then": {
+      "required": ["template"],
+      "properties": {
+        "template": { "pattern": "\\S" }
+      }
+    },
+    "else": {
+      "required": ["content_library", "library_item"],
+      "properties": {
+        "template": { "maxLength": 0 },
+        "content_library": { "pattern": "\\S" },
+        "library_item": { "pattern": "\\S" }
       }
     }
-  ]
+  }
 }

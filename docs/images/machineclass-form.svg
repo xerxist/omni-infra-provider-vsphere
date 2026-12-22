@@ -55,29 +55,29 @@
 <text x="59" y="514" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Placement: vCenter tags, as name or category/name</text>
 <rect x="60" y="522" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
 <text x="88" y="537" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
-<text x="48" y="592" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Import from Image Factory</text>
-<circle cx="266.8" cy="588" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="266.8" y="592" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<text x="48" y="592" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Import from Image Factory (no template or library selection)</text>
+<circle cx="490.8" cy="588" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="490.8" y="592" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
 <rect x="872" y="578" width="36" height="20" rx="10" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
 <circle cx="882" cy="588" r="7" fill="#e8e8ea"/>
 <line x1="48" y1="610" x2="912" y2="610" stroke="#2c2c33"/>
 <rect x="48" y="618" width="864" height="44" rx="5" fill="none" stroke="#2c2c33" stroke-width="1"/>
-<rect x="54" y="610" width="333" height="16" fill="#1a1a1f"/>
-<text x="59" y="622" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Image: Extensions, such as siderolabs/iscsi-tools</text>
+<rect x="54" y="610" width="439" height="16" fill="#1a1a1f"/>
+<text x="59" y="622" font-size="12" fill="#e8e8ea" font-weight="400" text-anchor="start">Image: Extensions for import only, such as siderolabs/iscsi-tools</text>
 <rect x="60" y="630" width="56" height="22" rx="4" fill="none" stroke="#2c2c33" stroke-width="1"/>
 <text x="88" y="645" font-size="11" fill="#9a9aa2" font-weight="500" text-anchor="middle">+ Add</text>
-<text x="48" y="700" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Template</text>
-<circle cx="158.0" cy="696" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="158.0" y="700" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<text x="48" y="700" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Template (import off, no library)</text>
+<circle cx="318.0" cy="696" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="318.0" y="700" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
 <rect x="652" y="682" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
 <text x="662" y="701" font-size="13" fill="#e8e8ea" font-weight="400" text-anchor="start">talos-template</text>
 <path d="M892 694 L896 698 L900 694" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <line x1="48" y1="718" x2="912" y2="718" stroke="#2c2c33"/>
-<text x="48" y="744" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Content library</text>
-<circle cx="202.8" cy="740" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="202.8" y="744" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<text x="48" y="744" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Content library (import off, no template)</text>
+<circle cx="369.20000000000005" cy="740" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="369.20000000000005" y="744" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
 <rect x="652" y="726" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
 <path d="M892 738 L896 742 L900 738" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <line x1="48" y1="762" x2="912" y2="762" stroke="#2c2c33"/>
-<text x="48" y="788" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Library item</text>
-<circle cx="183.60000000000002" cy="784" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="183.60000000000002" y="788" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
+<text x="48" y="788" font-size="12" fill="#9a9aa2" font-weight="400" text-anchor="start">Image: Library item (required with content library)</text>
+<circle cx="388.40000000000003" cy="784" r="7" fill="none" stroke="#9a9aa2" stroke-width="1"/><text x="388.40000000000003" y="788" font-size="10" fill="#9a9aa2" font-weight="600" text-anchor="middle">?</text>
 <rect x="652" y="770" width="260" height="28" rx="5" fill="#0f0f12" stroke="#383840" stroke-width="1"/>
 <path d="M892 782 L896 786 L900 782" fill="none" stroke="#9a9aa2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <line x1="48" y1="806" x2="912" y2="806" stroke="#2c2c33"/>
