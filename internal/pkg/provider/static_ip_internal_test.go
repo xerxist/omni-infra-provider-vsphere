@@ -72,7 +72,7 @@ func TestParseStaticIP(t *testing.T) {
 func TestNextFree(t *testing.T) {
 	t.Parallel()
 
-	pool := func(prefix int, gateway string, addresses ...string) staticPool {
+	pool := func(prefix prefixLength, gateway string, addresses ...string) staticPool {
 		t.Helper()
 
 		p, err := parseStaticIP(&StaticIP{Addresses: addresses, Prefix: prefix, Gateway: gateway})
@@ -563,5 +563,57 @@ func TestEmptiedStaticIPFields(t *testing.T) {
 
 	if data.hasTalosNetworkConfig() {
 		t.Fatal("an emptied static_ip block configures the network")
+	}
+}
+
+func TestStaticIPPrefixFromForm(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		fields  string
+		wantErr string
+	}{
+		{"DHCP on both adapters", "static_ip: {addresses: null, prefix: .nan, gateway: null}\n" +
+			"additional_nics: [{network: storage, static_ip: {addresses: [], prefix: .NaN}}]", ""},
+		{"missing primary prefix", "static_ip: {addresses: [10.0.0.10], prefix: .nan}", "static_ip: prefix"},
+		{"missing additional prefix", "additional_nics: [{network: storage, static_ip: {addresses: [10.0.0.10], prefix: .nan}}]", "additional_nics[0].static_ip: prefix"},
+		{"gateway without addresses", "static_ip: {prefix: .nan, gateway: 10.0.0.1}", "static_ip: addresses is empty"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var data Data
+			if err := yaml.Unmarshal([]byte("template: talos\n"+tc.fields), &data); err != nil {
+				t.Fatal(err)
+			}
+
+			err := data.Validate()
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("Validate() = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || data.hasTalosNetworkConfig() {
+				t.Fatalf("expected DHCP, got %+v, error %v", data, err)
+			}
+		})
+	}
+}
+
+func TestStaticIPPrefixDecoding(t *testing.T) {
+	t.Parallel()
+
+	var data Data
+	if err := yaml.Unmarshal([]byte("static_ip: {addresses: [10.0.0.10], prefix: 24}"), &data); err != nil {
+		t.Fatal(err)
+	}
+	if data.StaticIP == nil || data.StaticIP.Prefix != 24 {
+		t.Fatalf("expected prefix 24, got %+v", data.StaticIP)
+	}
+
+	for _, input := range []string{"static_ip: {prefix: 24.5}", "static_ip: {prefix: .inf}", "static_ip: {prefix: '.nan'}", "cpu: .nan"} {
+		if err := yaml.Unmarshal([]byte(input), &Data{}); err == nil {
+			t.Errorf("expected a decode error for %q", input)
+		}
 	}
 }

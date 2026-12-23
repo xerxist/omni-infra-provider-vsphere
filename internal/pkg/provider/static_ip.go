@@ -26,6 +26,7 @@ import (
 	"github.com/vmware/govmomi/vim25"
 	"github.com/vmware/govmomi/vim25/mo"
 	"github.com/vmware/govmomi/vim25/types"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/xerxist/omni-infra-provider-vsphere/api/specs"
 	"github.com/xerxist/omni-infra-provider-vsphere/internal/pkg/provider/resources"
@@ -40,9 +41,23 @@ type StaticIP struct {
 	// ("10.0.0.10-10.0.0.50"), all in one subnet.
 	Addresses []string `yaml:"addresses,omitempty"`
 	// Prefix is the prefix length of the subnet, such as 24.
-	Prefix int `yaml:"prefix,omitempty"`
+	Prefix prefixLength `yaml:"prefix,omitempty"`
 	// Gateway is the default gateway; optional, and set on one adapter at most.
 	Gateway string `yaml:"gateway,omitempty"`
+}
+
+type prefixLength int
+
+// UnmarshalYAML treats a cleared numeric form field (.nan) like an omitted
+// prefix. parseStaticIP still requires a valid prefix for every address pool.
+func (p *prefixLength) UnmarshalYAML(node *yaml.Node) error {
+	if node.ShortTag() == "!!float" && strings.EqualFold(node.Value, ".nan") {
+		*p = 0
+
+		return nil
+	}
+
+	return node.Decode((*int)(p))
 }
 
 // enabled reports whether the adapter gets a static address. The Omni form may
@@ -111,11 +126,12 @@ func parseStaticIP(s *StaticIP) (staticPool, error) {
 
 	first := pool.ranges[0].from
 
-	if s.Prefix < 1 || s.Prefix > first.BitLen() {
-		return pool, fmt.Errorf("prefix %d is not a prefix length between 1 and %d, such as 24", s.Prefix, first.BitLen())
+	prefix := int(s.Prefix)
+	if prefix < 1 || prefix > first.BitLen() {
+		return pool, fmt.Errorf("prefix %d is not a prefix length between 1 and %d, such as 24", prefix, first.BitLen())
 	}
 
-	pool.subnet = netip.PrefixFrom(first, s.Prefix).Masked()
+	pool.subnet = netip.PrefixFrom(first, prefix).Masked()
 
 	for i, r := range pool.ranges {
 		if !pool.subnet.Contains(r.from) || !pool.subnet.Contains(r.to) {
