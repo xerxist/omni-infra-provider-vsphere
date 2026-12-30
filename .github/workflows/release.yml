@@ -193,6 +193,16 @@ jobs:
             IMAGE_SOURCE=${{ github.server_url }}/${{ github.repository }}
             IMAGE_REVISION=${{ github.sha }}
 
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign and verify the multi-platform image
+        env:
+          SUBJECT: ${{ steps.meta.outputs.image }}@${{ steps.push.outputs.digest }}
+        run: |
+          cosign sign --yes "$SUBJECT"
+          cosign verify --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$SUBJECT"
+
       - name: Attest build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -234,6 +244,12 @@ jobs:
           \`\`\`
 
           Tag (mutable, for reference only): \`${IMAGE}:${TAG}\`
+
+          Verify the image signature with Cosign 3
+
+          \`\`\`sh
+          cosign verify --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}" --certificate-oidc-issuer https://token.actions.githubusercontent.com ${IMAGE}@${DIGEST}
+          \`\`\`
 
           Verify build provenance:
 
