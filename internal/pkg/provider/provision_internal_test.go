@@ -288,14 +288,32 @@ func TestCloneOnPinnedHost(t *testing.T) {
 			t.Errorf("VM runs on %v, want %v (DC0_C0_H2)", got.Reference(), hostRef)
 		}
 		data := Data{Datacenter: "DC0", Network: "DC0_DVPG0"}
-		if err := checkVMHostNetworks(ctx, nil, vm, data); err != nil {
+		if err := env.provisioner.checkVMResources(ctx, nil, vm, data); err != nil {
 			t.Fatal(err)
 		}
 		h := simulator.Map(ctx).Get(hostRef).(*simulator.HostSystem)
+		h.Runtime.InMaintenanceMode = true
+		if err := env.provisioner.checkVMResources(ctx, nil, vm, Data{}); err == nil || !strings.Contains(err.Error(), "maintenance mode") {
+			t.Fatalf("maintenance error = %v", err)
+		}
+		h.Runtime.InMaintenanceMode = false
+		ds := simulator.Map(ctx).Get(datastore.Reference()).(*simulator.Datastore)
+		for i, m := range ds.Host {
+			if m.Key == hostRef {
+				ds.Host[i].MountInfo.Mounted = types.NewBool(false)
+				if err := env.provisioner.checkVMResources(ctx, nil, vm, Data{Datastore: "auto"}); err == nil || !strings.Contains(err.Error(), "not mounted") {
+					t.Fatalf("mount error = %v", err)
+				}
+				ds.Host[i] = m
+			}
+		}
+		if err := env.provisioner.checkVMResources(ctx, nil, vm, Data{}); err != nil {
+			t.Fatalf("after recovery: %v", err)
+		}
 		saved := h.Network
 		defer func() { h.Network = saved }()
 		h.Network = nil
-		if err := checkVMHostNetworks(ctx, env.finder, vm, data); err == nil || !strings.Contains(err.Error(), `host "DC0_C0_H2" is missing network "DC0_DVPG0"`) {
+		if err := env.provisioner.checkVMResources(ctx, env.finder, vm, data); err == nil || !strings.Contains(err.Error(), `host "DC0_C0_H2" is missing network "DC0_DVPG0"`) {
 			t.Fatalf("missing host network error = %v", err)
 		}
 

@@ -6,7 +6,7 @@ Set up the provider and create a first machine class. The other guides, listed i
 
 **NOTE: This provider supports Talos v1.12 or newer only.**
 It hands each VM its hostname (and the `ca_cert` trusted roots) as config documents of their own next to the join config, which Talos accepts from v1.12 on.
-A cluster on an older Talos version gets no VMs: the provider reports the version as unsupported and retries every 30 seconds, so choose a newer Talos version for the cluster in Omni.
+A cluster on an older Talos version gets no VMs: the provider reports the version as unsupported and retries after 30 seconds with increasing delays up to five minutes, so choose a newer Talos version for the cluster in Omni.
 
 ## 2. Prepare a Talos image
 

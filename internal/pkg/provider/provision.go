@@ -809,7 +809,7 @@ func (p *Provisioner) SetImageLibrary(name string) {
 //
 //nolint:gocognit,gocyclo,cyclop,maintidx
 func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
-	return []provision.Step[*resources.Machine]{
+	steps := []provision.Step[*resources.Machine]{
 		provision.NewStep(
 			"createVM",
 			func(ctx context.Context, logger *zap.Logger, pctx provision.Context[*resources.Machine]) error {
@@ -965,7 +965,7 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 				state.VmName = vmName
 				state.VmMoref = vm.Reference().Value
 
-				if err := checkVMHostNetworks(ctx, finder, vm, data); err != nil {
+				if err := p.checkVMResources(ctx, finder, vm, data); err != nil {
 					return provision.NewRetryErrorf(preflightRetryInterval, "VM %q: %w", vmName, err)
 				}
 
@@ -1061,7 +1061,7 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 
 				finder.SetDatacenter(dc)
 
-				if err := checkVMHostNetworks(ctx, finder, vm, data); err != nil {
+				if err := p.checkVMResources(ctx, finder, vm, data); err != nil {
 					return provision.NewRetryErrorf(preflightRetryInterval, "VM %q: %w", vmName, err)
 				}
 
@@ -1107,6 +1107,10 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 				}
 
 				finder.SetDatacenter(dc)
+
+				if err := p.checkVMResources(ctx, finder, vm, data); err != nil {
+					return provision.NewRetryErrorf(preflightRetryInterval, "VM %q: %w", vmName, err)
+				}
 
 				addrs, err := p.assignStaticAddresses(ctx, pctx.GetRequestID(), pctx.State.TypedSpec().Value, data, pctx.ListMachines, dc.Reference(), vm.Reference())
 				if err != nil {
@@ -1171,6 +1175,10 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 					return err
 				}
 
+				if err := p.checkVMResources(ctx, nil, vm, data); err != nil {
+					return provision.NewRetryErrorf(preflightRetryInterval, "VM %q: %w", vmName, err)
+				}
+
 				// Runs before powerOnVM, as passthrough devices can only be added while
 				// the VM is powered off.
 				if err := attachPCIDevices(ctx, vm, data, logger); err != nil {
@@ -1208,7 +1216,7 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 					return nil
 				}
 
-				if err := checkVMHostNetworks(ctx, nil, vm, data); err != nil {
+				if err := p.checkVMResources(ctx, nil, vm, data); err != nil {
 					return provision.NewRetryErrorf(preflightRetryInterval, "VM %q: %w", vmName, err)
 				}
 
@@ -1230,6 +1238,10 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 			},
 		),
 	}
+	for i := range steps {
+		steps[i] = withBackoff(steps[i])
+	}
+	return steps
 }
 
 // Deprovision implements infra.Provisioner.

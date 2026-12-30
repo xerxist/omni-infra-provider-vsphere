@@ -29,7 +29,7 @@ import (
 )
 
 const (
-	// preflightRetryInterval is how often a machine class that does not match
+	// preflightRetryInterval is the initial delay before a machine class that does not match
 	// vCenter is checked again.
 	preflightRetryInterval = 30 * time.Second
 
@@ -176,8 +176,9 @@ func (p *Provisioner) preflight(ctx context.Context, data Data, logger *zap.Logg
 		}
 	}
 
+	var policyID string
 	if data.StoragePolicy != "" {
-		if _, err = p.resolveStoragePolicyID(ctx, data.StoragePolicy); err != nil {
+		if policyID, err = p.resolveStoragePolicyID(ctx, data.StoragePolicy); err != nil {
 			problems = append(problems, fmt.Sprintf("%v; available: %s", err, formatList(suggest.storagePolicies())))
 		}
 	}
@@ -197,7 +198,7 @@ func (p *Provisioner) preflight(ctx context.Context, data Data, logger *zap.Logg
 
 	if result.resourcePool != nil {
 		target := reachabilityTarget{
-			pool: result.resourcePool, cluster: cluster, host: result.host,
+			policyID: policyID, pool: result.resourcePool, cluster: cluster, host: result.host,
 			datastore: result.datastore, network: network, extraNetworks: extraNetworks,
 		}
 
@@ -231,17 +232,39 @@ func (p *Provisioner) preflight(ctx context.Context, data Data, logger *zap.Logg
 
 // A resumed VM may be on a different host from the one selected by
 // preflight. Check its current host before submitting more vCenter tasks.
-func checkVMHostNetworks(ctx context.Context, finder *find.Finder, vm *object.VirtualMachine, data Data) error {
-	if data.Network == "" && len(data.AdditionalNICs) == 0 {
-		return nil
-	}
+func (p *Provisioner) checkVMResources(ctx context.Context, finder *find.Finder, vm *object.VirtualMachine, data Data) error {
 	host, err := vm.HostSystem(ctx)
 	if err != nil {
 		return fmt.Errorf("cannot determine VM host: %w", err)
 	}
 	var h mo.HostSystem
-	if err := host.Properties(ctx, host.Reference(), []string{"name", "network"}, &h); err != nil {
-		return fmt.Errorf("cannot read VM host networks: %w", err)
+	if err := host.Properties(ctx, host.Reference(), []string{"name", "network", "runtime.connectionState", "runtime.powerState", "runtime.inMaintenanceMode", "parent"}, &h); err != nil {
+		return fmt.Errorf("cannot read VM host: %w", err)
+	}
+	if why := hostUnusableReason(h); why != "" {
+		return fmt.Errorf("host %q is unavailable: %s", h.Name, why)
+	}
+	if err := p.checkVMStorage(ctx, vm, &h, data.StoragePolicy); err != nil {
+		return err
+	}
+	if len(data.PCIDevices) > 0 {
+		if h.Parent == nil {
+			return fmt.Errorf("cannot determine compute resource of host %q", h.Name)
+		}
+		var compute mo.ComputeResource
+		if err := property.DefaultCollector(vm.Client()).RetrieveOne(ctx, *h.Parent, []string{"environmentBrowser"}, &compute); err != nil {
+			return fmt.Errorf("cannot read environment browser: %w", err)
+		}
+		eligible, problems := p.checkPCIDevices(ctx, compute, []mo.HostSystem{h}, data, fmt.Sprintf("host %q", h.Name))
+		if len(problems) > 0 {
+			return errors.New(strings.Join(problems, "; "))
+		}
+		if !eligible[h.Self] {
+			return fmt.Errorf("host %q cannot provide all requested PCI devices together", h.Name)
+		}
+	}
+	if data.Network == "" && len(data.AdditionalNICs) == 0 {
+		return nil
 	}
 	if finder == nil {
 		finder = find.NewFinder(vm.Client(), true)
@@ -326,6 +349,7 @@ func (p *Provisioner) checkREST(ctx context.Context, data Data, suggest *suggest
 // pool, and the cluster, host, datastore and network when the machine class
 // names them.
 type reachabilityTarget struct {
+	policyID      string
 	pool          *object.ResourcePool
 	cluster       *object.ClusterComputeResource
 	host          *object.HostSystem
@@ -441,21 +465,6 @@ func (p *Provisioner) checkReachability(
 	case target.datastore != nil && !datastores[target.datastore.Reference()]:
 		problems = append(problems, fmt.Sprintf("datastore %q is not mounted on any usable host of %s; mounted there: %s",
 			data.Datastore, where, formatList(p.entityNames(ctx, datastores))))
-	case target.datastore != nil:
-		var dsMo mo.Datastore
-
-		if err := collector.RetrieveOne(ctx, target.datastore.Reference(), []string{"summary"}, &dsMo); err == nil {
-			switch {
-			case !dsMo.Summary.Accessible:
-				problems = append(problems, fmt.Sprintf("datastore %q is not accessible", data.Datastore))
-			case totalDiskGiB(data) > 0 && dsMo.Summary.FreeSpace < int64(totalDiskGiB(data)*GiB):
-				// Thin provisioning may still fit the disks, so this only warns.
-				logger.Warn("datastore has less free space than the requested disk sizes",
-					zap.String("datastore", data.Datastore),
-					zap.Int64("free_gib", dsMo.Summary.FreeSpace/int64(GiB)),
-					zap.Uint64("disk_size_gib", totalDiskGiB(data)))
-			}
-		}
 	}
 
 	connectedNames := func() string {
@@ -491,12 +500,22 @@ func (p *Provisioner) checkReachability(
 		return problems, nil
 	case len(candidates) == 0:
 		problems = append(problems, fmt.Sprintf("no single usable host of %s can provide the requested datastore, networks and PCI devices together", where))
-	case isAutoDatastore(data.Datastore):
-		var pickErr error
-		if picked, pickErr = p.pickDatastore(ctx, candidates); pickErr != nil {
-			problems = append(problems, fmt.Sprintf("datastore auto: %v on %s", pickErr, where))
-		} else {
-			logger.Info("picked the datastore with the most free space", zap.String("datastore", picked.Name()))
+	default:
+		stores, err := p.usableStorage(ctx, candidates, data.StoragePolicy, target.policyID, false)
+		if err != nil {
+			return []string{fmt.Sprintf("datastore %s: %v on %s", data.Datastore, err, where)}, nil
+		}
+		best, ok := mostFreeDatastore(stores)
+		if !ok {
+			return []string{"no usable datastore on " + where}, nil
+		}
+		if isAutoDatastore(data.Datastore) {
+			picked = object.NewDatastore(p.vsphereClient.Client, best.Self)
+			picked.SetInventoryPath(best.Name)
+			logger.Info("picked the datastore with the most free space", zap.String("datastore", best.Name))
+		}
+		if totalDiskGiB(data) > 0 && best.Summary.FreeSpace < int64(totalDiskGiB(data)*GiB) {
+			logger.Warn("datastore has less free space than the requested disk sizes", zap.String("datastore", best.Name), zap.Int64("free_gib", best.Summary.FreeSpace/int64(GiB)), zap.Uint64("disk_size_gib", totalDiskGiB(data)))
 		}
 	}
 
@@ -509,6 +528,9 @@ func (p *Provisioner) checkReachability(
 	}
 	if len(problems) == 0 && ds != nil && target.host == nil {
 		eligible := candidates[ds.Reference()]
+		if len(eligible) == 0 {
+			return []string{"no eligible host for the selected datastore"}, nil
+		}
 		if len(eligible) < len(usable) {
 			h := eligible[rand.IntN(len(eligible))] //nolint:gosec // spread deployments across eligible hosts
 			target.host = object.NewHostSystem(p.vsphereClient.Client, h.Self)
@@ -552,30 +574,6 @@ func totalDiskGiB(data Data) uint64 {
 	}
 
 	return total
-}
-
-// pickDatastore returns the accessible datastore with the most free space among
-// the given ones, as an object whose Name() is the datastore name.
-func (p *Provisioner) pickDatastore(ctx context.Context, refs map[types.ManagedObjectReference][]*mo.HostSystem) (*object.Datastore, error) {
-	if len(refs) == 0 {
-		return nil, errors.New("no datastore is mounted on a usable host")
-	}
-
-	var candidates []mo.Datastore
-
-	if err := property.DefaultCollector(p.vsphereClient.Client).Retrieve(ctx, mapKeys(refs), []string{"name", "summary"}, &candidates); err != nil {
-		return nil, fmt.Errorf("datastores could not be read: %w", err)
-	}
-
-	best, ok := mostFreeDatastore(candidates)
-	if !ok {
-		return nil, errors.New("no mounted datastore is accessible and out of maintenance mode")
-	}
-
-	datastore := object.NewDatastore(p.vsphereClient.Client, best.Self)
-	datastore.SetInventoryPath(best.Name)
-
-	return datastore, nil
 }
 
 // mostFreeDatastore picks the accessible datastore, not in maintenance mode,

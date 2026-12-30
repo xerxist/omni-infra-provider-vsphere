@@ -84,11 +84,12 @@ machine class does not match vCenter: datastore "ssd-01" not found; available: n
 - The cluster or standalone host behind the resource pool must have at least one usable host: connected, powered on and not in maintenance mode.
   With `host` set, only that host counts.
 - At least one usable host must reach the datastore and all networks (including `additional_nics`) and offer all requested PCI devices together. Repeated dynamic selectors need distinct devices on that host.
+- Named and automatic datastores must be accessible, outside maintenance mode and mounted read-write on the selected host. When a storage policy is set, vCenter must confirm compatibility before the provider ranks datastores by free space.
 - A datastore with less free space than `disk_size` plus `additional_disks` is only logged as a warning, since thin provisioning may still fit the disks.
 - The provider's vCenter user must hold the privileges it needs to build the VM, on the objects it uses; see [vCenter privileges](vcenter-privileges.md).
   When vCenter cannot answer the check, for example because the user lacks System → Read, the provider logs a warning and goes on; vCenter still enforces every privilege when the VM is built.
 
-The check runs before anything is created, so a mismatch leaves no folder or VM behind; the provider tries again every 30 seconds.
+The initial check runs before the provider creates a folder or VM. Omni shows the error on the machine request. The first retry for a failed resource check is after 30 seconds. Other failed provisioning operations typically start at 10 seconds. Repeated failures of the same step double the delay up to five minutes. A successful step resets the delay. Normal image import polling keeps its existing interval.
 Names are resolved the same way as during provisioning, so the check never rejects a value the provider would otherwise accept.
 
 ## Placement
@@ -104,7 +105,7 @@ Names are resolved the same way as during provisioning, so the check never rejec
 | `resource_pool` and `host` | that resource pool, on that host |
 
 Without `host`, vCenter picks the host when every usable host meets the datastore, network and PCI requirements. Otherwise the provider randomly selects one of the compatible hosts for initial placement.
-If the VM's current host lacks a requested network, the provider waits and checks again every 30 seconds before continuing configuration or power-on. Restore the network or move the VM to a compatible host to resume.
+Before configuration and power-on, the provider checks the VM's current host, networks, PCI devices, VM home and disk datastores. If a check fails, restore access or move the VM to a compatible host. Provisioning resumes automatically on a successful retry.
 The provider does not configure DRS.
 A pinned VM stays on its host only as long as nothing moves it: with DRS in fully automated mode, vCenter may migrate it later.
 A machine class with `host` set puts every VM of the machine set on one host, so use it for single-node setups or for hardware such as a GPU that only one host has.
@@ -201,7 +202,7 @@ Each new machine gets the lowest address of the pool, in the order listed, that 
 - by a gateway, DNS server or literal NTP server address of the machine class, or the network and broadcast address of an IPv4 subnet. NTP hostnames are not resolved during allocation.
 
 A machine keeps its addresses for its lifetime; they return to the pool when Omni removes the machine.
-When the pool is used up, the machine waits and the provider tries again every 30 seconds.
+When the pool is used up, the provider retries after 30 seconds with the backoff described above.
 
 The provider writes the settings as Talos network documents: a link alias per adapter, matched by its MAC address, with the address or DHCP, plus a `ResolverConfig` for `nameservers` and `search_domains` and a `TimeSyncConfig` for `time_servers`.
 They go into the config the VM boots with, so the machine can reach Omni through its static address, and into a config patch `000-network-<machine>` in Omni, so they stay once Omni applies its config.

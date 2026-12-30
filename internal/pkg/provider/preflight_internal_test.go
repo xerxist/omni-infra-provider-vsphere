@@ -471,6 +471,47 @@ func TestPreflight(t *testing.T) {
 			expect(t, problems(t, data), `host "DC0_C0_H1" has no host that can run a VM (connected, powered on, not in maintenance mode): DC0_C0_H1 (maintenance mode)`)
 		})
 
+		t.Run("per-host mounts constrain named and automatic placement", func(t *testing.T) {
+			ds := registry.Get(datastore.Reference()).(*simulator.Datastore)
+			saved := ds.Host
+			defer func() { ds.Host = saved }()
+			ds.Host = slices.Clone(saved)
+			for i, m := range ds.Host {
+				switch m.Key {
+				case clusterHosts[0].Reference():
+					ds.Host[i].MountInfo.AccessMode = string(types.HostMountModeReadOnly)
+				case clusterHosts[1].Reference():
+					ds.Host[i].MountInfo.Accessible = types.NewBool(false)
+				}
+			}
+			for _, name := range []string{valid.Datastore, "auto"} {
+				data := valid
+				data.Datastore = name
+				got, err := p.preflight(ctx, data, zaptest.NewLogger(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.host == nil || got.host.Reference() != clusterHosts[2].Reference() {
+					t.Fatalf("host = %v, want writable host", got.host)
+				}
+				data.Host = clusterHosts[0].Name()
+				expect(t, problems(t, data), "not writable")
+			}
+		})
+		t.Run("policy compatibility reported for datastore", func(t *testing.T) {
+			ref := datastore.Reference()
+			compatible, err := p.policyDatastores(ctx, "simulator-policy", []types.ManagedObjectReference{ref})
+			if err != nil || !compatible[ref] {
+				t.Fatalf("compatibility = %v, error %v", compatible, err)
+			}
+		})
+		t.Run("named datastore in maintenance", func(t *testing.T) {
+			ds := registry.Get(datastore.Reference()).(*simulator.Datastore)
+			saved := ds.Summary.MaintenanceMode
+			defer func() { ds.Summary.MaintenanceMode = saved }()
+			ds.Summary.MaintenanceMode = "enteringMaintenance"
+			expect(t, problems(t, valid), "in maintenance mode")
+		})
 		t.Run("datastore auto with no accessible datastore", func(t *testing.T) {
 			simDS, ok := registry.Get(datastore.Reference()).(*simulator.Datastore)
 			if !ok {
@@ -483,7 +524,7 @@ func TestPreflight(t *testing.T) {
 			data := valid
 			data.Datastore = "auto"
 
-			expect(t, problems(t, data), `datastore auto: no mounted datastore is accessible and out of maintenance mode on cluster "DC0_C0"`)
+			expect(t, problems(t, data), `datastore auto: datastore "LocalDS_0" is not accessible`)
 		})
 
 		t.Run("one usable host is enough", func(t *testing.T) {
@@ -782,5 +823,30 @@ func TestHostOffersPCI(t *testing.T) {
 	}
 	if hostOffersPCI(devices, offers, nil) {
 		t.Error("host lacks the static device")
+	}
+}
+
+// The simulator's placement solver reports every datastore as compatible.
+func TestStoragePolicyFilter(t *testing.T) {
+	host := &mo.HostSystem{}
+	host.Self = types.ManagedObjectReference{Type: "HostSystem", Value: "host-1"}
+	stores := make([]mo.Datastore, 2)
+	hosts := map[types.ManagedObjectReference][]*mo.HostSystem{}
+	for i, name := range []string{"large", "small"} {
+		ds := &stores[i]
+		ds.Name = name
+		ds.Self = types.ManagedObjectReference{Type: "Datastore", Value: name}
+		ds.Summary.Accessible = true
+		ds.Summary.FreeSpace = int64(100 - i)
+		ds.Host = []types.DatastoreHostMount{{Key: host.Self, MountInfo: types.HostMountInfo{AccessMode: string(types.HostMountModeReadWrite)}}}
+		hosts[ds.Self] = []*mo.HostSystem{host}
+	}
+	compatible := map[types.ManagedObjectReference]bool{stores[1].Self: true}
+	usable, err := filterStorage(stores, hosts, "gold", compatible, false)
+	if err != nil || len(usable) != 1 || usable[0].Name != "small" {
+		t.Fatalf("expected only small datastore, got %d: %v", len(usable), err)
+	}
+	if _, err = filterStorage(stores, hosts, "gold", compatible, true); err == nil || !strings.Contains(err.Error(), `datastore "large" is incompatible with storage policy "gold"`) {
+		t.Fatalf("expected incompatible backing error, got %v", err)
 	}
 }

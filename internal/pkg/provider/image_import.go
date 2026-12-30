@@ -169,8 +169,7 @@ func (p *Provisioner) ensureImportedImage(ctx context.Context, talosVersion stri
 	}
 
 	if lastFailure == "" && p.imports[itemID].sessionID != "" {
-		return "", "", provision.NewRetryErrorf(imageImportRetryInterval,
-			"Talos image %q is being imported into content library %q", name, p.imageLibrary)
+		return "", "", provision.NewRetryError(importProgress(fmt.Sprintf("Talos image %q is being imported into content library %q", name, p.imageLibrary)), imageImportRetryInterval)
 	}
 
 	source, err := p.resolveImageSource(ctx, image)
@@ -195,8 +194,7 @@ func (p *Provisioner) ensureImportedImage(ctx context.Context, talosVersion stri
 		zap.String("previous_failure", lastFailure),
 	)
 
-	return "", "", provision.NewRetryErrorf(imageImportRetryInterval,
-		"started importing Talos image %q into content library %q", name, p.imageLibrary)
+	return "", "", provision.NewRetryError(importProgress(fmt.Sprintf("started importing Talos image %q into content library %q", name, p.imageLibrary)), imageImportRetryInterval)
 }
 
 func imageDescription(version, schematicID string) string {
