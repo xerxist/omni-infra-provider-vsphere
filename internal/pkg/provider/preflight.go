@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"path"
 	"slices"
 	"strings"
@@ -46,7 +47,7 @@ type placement struct {
 	finder       *find.Finder
 	folder       *object.Folder
 	resourcePool *object.ResourcePool
-	// host is set when the machine class pins the VM to a host.
+	// host is set for explicit or constrained placement.
 	host      *object.HostSystem
 	datastore *object.Datastore
 }
@@ -200,7 +201,8 @@ func (p *Provisioner) preflight(ctx context.Context, data Data, logger *zap.Logg
 			datastore: result.datastore, network: network, extraNetworks: extraNetworks,
 		}
 
-		reachProblems, picked := p.checkReachability(ctx, target, data, suggest, logger)
+		reachProblems, picked := p.checkReachability(ctx, &target, data, suggest, logger)
+		result.host = target.host
 		problems = append(problems, reachProblems...)
 
 		if picked != nil {
@@ -225,6 +227,51 @@ func (p *Provisioner) preflight(ctx context.Context, data Data, logger *zap.Logg
 	}
 
 	return result, nil
+}
+
+// A resumed VM may be on a different host from the one selected by
+// preflight. Check its current host before submitting more vCenter tasks.
+func checkVMHostNetworks(ctx context.Context, finder *find.Finder, vm *object.VirtualMachine, data Data) error {
+	if data.Network == "" && len(data.AdditionalNICs) == 0 {
+		return nil
+	}
+	host, err := vm.HostSystem(ctx)
+	if err != nil {
+		return fmt.Errorf("cannot determine VM host: %w", err)
+	}
+	var h mo.HostSystem
+	if err := host.Properties(ctx, host.Reference(), []string{"name", "network"}, &h); err != nil {
+		return fmt.Errorf("cannot read VM host networks: %w", err)
+	}
+	if finder == nil {
+		finder = find.NewFinder(vm.Client(), true)
+		dc, err := finder.Datacenter(ctx, data.Datacenter)
+		if err != nil {
+			return fmt.Errorf("cannot find datacenter %q: %w", data.Datacenter, err)
+		}
+		finder.SetDatacenter(dc)
+	}
+	check := func(name string) error {
+		network, err := finder.Network(ctx, name)
+		if err != nil {
+			return fmt.Errorf("cannot resolve network %q: %w", name, err)
+		}
+		if !slices.Contains(h.Network, network.Reference()) {
+			return fmt.Errorf("host %q is missing network %q", h.Name, name)
+		}
+		return nil
+	}
+	if data.Network != "" {
+		if err := check(data.Network); err != nil {
+			return err
+		}
+	}
+	for i, nic := range data.AdditionalNICs {
+		if err := check(nic.Network); err != nil {
+			return fmt.Errorf("additional_nics[%d]: %w", i, err)
+		}
+	}
+	return nil
 }
 
 // checkREST checks the tags and the content library item, which live behind the
@@ -306,7 +353,7 @@ type namedNetwork struct {
 //nolint:gocognit,gocyclo,cyclop,maintidx
 func (p *Provisioner) checkReachability(
 	ctx context.Context,
-	target reachabilityTarget,
+	target *reachabilityTarget,
 	data Data,
 	suggest *suggestions,
 	logger *zap.Logger,
@@ -438,7 +485,7 @@ func (p *Provisioner) checkReachability(
 
 	// Cluster-wide sets above give useful diagnostics for individual fields.
 	// Placement needs one host that can satisfy every constraint together.
-	candidates := compatibleDatastores(usable, target, pciHosts)
+	candidates := compatibleDatastores(usable, *target, pciHosts)
 	switch {
 	case len(problems) > 0:
 		return problems, nil
@@ -453,12 +500,29 @@ func (p *Provisioner) checkReachability(
 		}
 	}
 
+	// Do not leave initial placement to vCenter if only some hosts
+	// satisfy the request. A template may still have its original NICs
+	// when vCenter chooses the clone's host.
+	ds := target.datastore
+	if picked != nil {
+		ds = picked
+	}
+	if len(problems) == 0 && ds != nil && target.host == nil {
+		eligible := candidates[ds.Reference()]
+		if len(eligible) < len(usable) {
+			h := eligible[rand.IntN(len(eligible))] //nolint:gosec // spread deployments across eligible hosts
+			target.host = object.NewHostSystem(p.vsphereClient.Client, h.Self)
+			target.host.SetInventoryPath(h.Name)
+		}
+	}
+
 	return problems, picked
 }
 
-func compatibleDatastores(hosts []mo.HostSystem, target reachabilityTarget, pciHosts map[types.ManagedObjectReference]bool) map[types.ManagedObjectReference]bool {
-	result := map[types.ManagedObjectReference]bool{}
-	for _, h := range hosts {
+func compatibleDatastores(hosts []mo.HostSystem, target reachabilityTarget, pciHosts map[types.ManagedObjectReference]bool) map[types.ManagedObjectReference][]*mo.HostSystem {
+	result := map[types.ManagedObjectReference][]*mo.HostSystem{}
+	for i := range hosts {
+		h := &hosts[i]
 		if pciHosts != nil && !pciHosts[h.Self] {
 			continue
 		}
@@ -472,7 +536,7 @@ func compatibleDatastores(hosts []mo.HostSystem, target reachabilityTarget, pciH
 		}
 		for _, ds := range h.Datastore {
 			if target.datastore == nil || ds == target.datastore.Reference() {
-				result[ds] = true
+				result[ds] = append(result[ds], h)
 			}
 		}
 	}
@@ -492,7 +556,7 @@ func totalDiskGiB(data Data) uint64 {
 
 // pickDatastore returns the accessible datastore with the most free space among
 // the given ones, as an object whose Name() is the datastore name.
-func (p *Provisioner) pickDatastore(ctx context.Context, refs map[types.ManagedObjectReference]bool) (*object.Datastore, error) {
+func (p *Provisioner) pickDatastore(ctx context.Context, refs map[types.ManagedObjectReference][]*mo.HostSystem) (*object.Datastore, error) {
 	if len(refs) == 0 {
 		return nil, errors.New("no datastore is mounted on a usable host")
 	}

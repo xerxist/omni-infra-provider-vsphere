@@ -965,6 +965,10 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 				state.VmName = vmName
 				state.VmMoref = vm.Reference().Value
 
+				if err := checkVMHostNetworks(ctx, finder, vm, data); err != nil {
+					return provision.NewRetryErrorf(preflightRetryInterval, "VM %q: %w", vmName, err)
+				}
+
 				if err = ensureFirmware(ctx, vm, data, logger); err != nil {
 					return provision.NewRetryErrorf(time.Second*10, "failed to set firmware on VM %q: %w", vmName, err)
 				}
@@ -1056,6 +1060,10 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 				}
 
 				finder.SetDatacenter(dc)
+
+				if err := checkVMHostNetworks(ctx, finder, vm, data); err != nil {
+					return provision.NewRetryErrorf(preflightRetryInterval, "VM %q: %w", vmName, err)
+				}
 
 				if err = attachAdditionalNICs(ctx, finder, vm, data, logger); err != nil {
 					return provision.NewRetryErrorf(time.Second*10, "VM %q: %w", vmName, err)
@@ -1198,6 +1206,10 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 					logger.Info("VM is already powered on", zap.String("name", vmName))
 
 					return nil
+				}
+
+				if err := checkVMHostNetworks(ctx, nil, vm, data); err != nil {
+					return provision.NewRetryErrorf(preflightRetryInterval, "VM %q: %w", vmName, err)
 				}
 
 				logger.Info("powering on VM", zap.String("name", vmName))

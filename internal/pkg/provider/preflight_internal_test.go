@@ -386,6 +386,30 @@ func TestPreflight(t *testing.T) {
 				`additional_nics[0]: network "DC0_DVPG0" is not connected to any usable host of cluster "DC0_C0"; connected there: VM Network`)
 		})
 
+		t.Run("only place on a host with all requested networks", func(t *testing.T) {
+			for i := range 2 {
+				h := simHost(i)
+				saved := h.Network
+				defer func() { h.Network = saved }()
+				h.Network = slices.DeleteFunc(slices.Clone(saved), func(ref types.ManagedObjectReference) bool { return ref == portgroup.Reference() })
+			}
+			data := valid
+			for _, ds := range []string{valid.Datastore, "auto"} {
+				data.Datastore = ds
+				resolved, err := p.preflight(ctx, data, zaptest.NewLogger(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if resolved.host == nil || resolved.host.Reference() != clusterHosts[2].Reference() {
+					t.Fatalf("host = %v, want %v", resolved.host, clusterHosts[2])
+				}
+				data.Network = "VM Network"
+				data.AdditionalNICs = []AdditionalNIC{{Network: valid.Network}}
+			}
+			data.Host = clusterHosts[0].Name()
+			expect(t, problems(t, data), "is not connected to any usable host")
+		})
+
 		t.Run("resources split across hosts", func(t *testing.T) {
 			for i := range 3 {
 				h := simHost(i)
@@ -418,7 +442,7 @@ func TestPreflight(t *testing.T) {
 			hosts[0].Network = hosts[0].Network[:1]
 			pci := map[types.ManagedObjectReference]bool{hosts[0].Self: true, hosts[2].Self: true}
 			got := compatibleDatastores(hosts, target, pci)
-			if len(got) != 1 || !got[hosts[2].Datastore[0]] {
+			if len(got) != 1 || len(got[hosts[2].Datastore[0]]) != 1 {
 				t.Fatalf("unexpected datastore candidates %v", got)
 			}
 		})

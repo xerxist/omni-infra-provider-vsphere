@@ -103,7 +103,9 @@ Names are resolved the same way as during provisioning, so the check never rejec
 | `cluster` and `host` | the cluster's root resource pool, on that host |
 | `resource_pool` and `host` | that resource pool, on that host |
 
-Without `host`, vCenter picks the host within the cluster; this provider does not configure DRS.
+Without `host`, vCenter picks the host when every usable host meets the datastore, network and PCI requirements. Otherwise the provider randomly selects one of the compatible hosts for initial placement.
+If the VM's current host lacks a requested network, the provider waits and checks again every 30 seconds before continuing configuration or power-on. Restore the network or move the VM to a compatible host to resume.
+The provider does not configure DRS.
 A pinned VM stays on its host only as long as nothing moves it: with DRS in fully automated mode, vCenter may migrate it later.
 A machine class with `host` set puts every VM of the machine set on one host, so use it for single-node setups or for hardware such as a GPU that only one host has.
 

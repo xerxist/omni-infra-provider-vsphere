@@ -287,6 +287,18 @@ func TestCloneOnPinnedHost(t *testing.T) {
 		if got.Reference() != hostRef {
 			t.Errorf("VM runs on %v, want %v (DC0_C0_H2)", got.Reference(), hostRef)
 		}
+		data := Data{Datacenter: "DC0", Network: "DC0_DVPG0"}
+		if err := checkVMHostNetworks(ctx, nil, vm, data); err != nil {
+			t.Fatal(err)
+		}
+		h := simulator.Map(ctx).Get(hostRef).(*simulator.HostSystem)
+		saved := h.Network
+		defer func() { h.Network = saved }()
+		h.Network = nil
+		if err := checkVMHostNetworks(ctx, env.finder, vm, data); err == nil || !strings.Contains(err.Error(), `host "DC0_C0_H2" is missing network "DC0_DVPG0"`) {
+			t.Fatalf("missing host network error = %v", err)
+		}
+
 	})
 }
 
